@@ -616,6 +616,11 @@
   button:disabled { opacity:.45; cursor:default; }
   .layer-tabs { display:flex; padding:0 12px; border-bottom:1px solid #383d45; }
   .layer-tabs button { border:0; border-bottom:2px solid transparent; background:transparent; color:#b1b2b1; padding:10px; cursor:pointer; }
+  .layer-tabs button { flex:1; padding-inline:4px; font-size:12px; }
+  #structureDialog { max-width:calc(100vw - 24px); }
+  #structureDialog .modal-buttons button { flex:1; }
+  .structure-summary { color:var(--text-muted); font-size:12px; margin:4px 0 8px; overflow-wrap:anywhere; }
+  .structure-name { font-size:13px; overflow-wrap:anywhere; }
   .layer-tabs [aria-pressed="true"] { border-color:#f1bc69; color:#f1bc69; }
   .net-item { border-color:#3e434a; border-radius:5px; box-shadow:none; }
   .net-item.is-selected { border-color:#d0a361; }
@@ -658,7 +663,7 @@
   }
   @media print {
     body,.drawing-area { display:block !important; height:auto !important; overflow:visible !important; }
-    .project-bar,.profile-bar,.drawing-header,.drawing-status,.editor-overlay,#addNetDialog { display:none !important; }
+    .project-bar,.profile-bar,.drawing-header,.drawing-status,.editor-overlay,#addNetDialog,#structureDialog { display:none !important; }
     #sheetSlot { width:auto !important; height:auto !important; margin:0 !important; overflow:visible !important; }
     .sheet-wrapper { position:static !important; }
     body.print-all-mode .drawing-area { display:none !important; }
@@ -718,6 +723,51 @@
     <div class="modal-buttons">
       <button type="submit" class="btn-primary">Добавить</button>
       <button type="button" class="btn-secondary" onclick="closeAddNet()">Закрыть</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="structureDialog" class="modal-box" style="color:inherit" aria-labelledby="structureTitle">
+  <form id="structureForm" novalidate>
+    <h3 id="structureTitle">Добавить сооружение</h3>
+    <div class="form-group">
+      <label for="structureType">Тип сооружения</label>
+      <select id="structureType">
+        <option value="fence">Ограждение</option>
+        <option value="building">Гараж / здание</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="structureName">Название</label>
+      <input id="structureName" type="text" maxlength="60">
+    </div>
+    <div class="form-group">
+      <label for="structureShape">Положение на профиле</label>
+      <select id="structureShape">
+        <option value="point">Точка</option>
+        <option value="section">Участок</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label id="structureStartLabel" for="structureStart">ПК, м</label>
+        <input id="structureStart" type="text" inputmode="decimal" aria-describedby="structureRange structureStatus">
+      </div>
+      <div class="form-group" id="structureEndGroup" hidden>
+        <label for="structureEnd">Конец, ПК, м</label>
+        <input id="structureEnd" type="text" inputmode="decimal" aria-describedby="structureRange structureStatus">
+      </div>
+    </div>
+    <p id="structureRange" class="net-dialog-hint"></p>
+    <div class="form-group">
+      <label for="structureDepth">Глубина основания от земли, м</label>
+      <input id="structureDepth" type="text" inputmode="decimal" aria-describedby="structureDepthHint structureStatus">
+      <p class="net-dialog-hint" id="structureDepthHint">Пусто — глубина неизвестна. 0 — основания нет.</p>
+    </div>
+    <p id="structureStatus" class="net-dialog-status has-error" role="status"></p>
+    <div class="modal-buttons">
+      <button id="structureSubmit" type="submit" class="btn-primary">Добавить</button>
+      <button type="button" class="btn-secondary" onclick="structureDialog.close()">Отмена</button>
     </div>
   </form>
 </dialog>
@@ -874,6 +924,7 @@
   <div class="layer-tabs" aria-label="Объекты трассы">
     <button id="netViewButton" aria-pressed="true" onclick="showObjects('nets')">Сети</button>
     <button id="surfaceViewButton" aria-pressed="false" onclick="showObjects('surface')">Покрытия</button>
+    <button id="structureViewButton" aria-pressed="false" onclick="showObjects('structures')">Сооружения</button>
   </div>
   <div class="sidebar-body">
     <section id="surfaceView" hidden>
@@ -905,6 +956,10 @@
     
     <button class="btn-add-net" onclick="openAddNet()">+ Добавить сеть</button>
     </section>
+    <section id="structureView" hidden>
+      <div id="structuresContainer"></div>
+      <button class="btn-add-net" onclick="openStructure()">+ Добавить сооружение</button>
+    </section>
   </div>
 </div>
 
@@ -922,6 +977,13 @@ const NET_TYPES = {
   water: { label: 'Водопровод', defaultDepth: 2.0, color: '#006400', badge: 'badge-water' },
   sewer: { label: 'Канализация', defaultDepth: 2.0, color: '#8b4513', badge: 'badge-sewer' },
   heat:  { label: 'Теплосеть', defaultDepth: 2.0, color: '#000000', badge: 'badge-heat' }
+};
+
+const STRUCTURE_TYPES = {
+  fence: {label:'Ограждение', shape:'point', color:'#596068',
+    symbol:'<path d="M3 0H27 M15 0V-18 M9 -14H21 M9 -8H21"/>'},
+  building: {label:'Гараж / здание', shape:'section', color:'#665444',
+    symbol:'<path d="M3 0V-10L15 -18L27 -10V0Z"/>'}
 };
 
 function getDefaultProfile(isGNP = false, numStr = "1") {
@@ -942,7 +1004,8 @@ function getDefaultProfile(isGNP = false, numStr = "1") {
     gravels: [],
     trees: [],
     rails: [],
-    nets: []
+    nets: [],
+    structures: []
   };
 }
 
@@ -1412,6 +1475,7 @@ function switchTab(idx) {
   state = profiles[activeProfileIdx];
   if(!state.terrain || state.terrain.length === 0) state.terrain = [ {x:0, z:100.0}, {x:state.length, z:100.0} ];
   if(!state.rails) state.rails = [];
+  if (!state.structures) state.structures = [];
   state.terrain.sort((a,b) => a.x - b.x);
   renderTabs(); 
   syncInputs();
@@ -1421,6 +1485,7 @@ function switchTab(idx) {
   renderTreesList();
   renderRailsList();
   renderNetsList();
+  renderStructuresList();
   triggerUpdate();
 }
 
@@ -1452,6 +1517,14 @@ function splitProfile(source, lengths) {
       child[key] = source[key].filter(p => Math.max(start, p.start) < Math.min(end, p.end))
         .map(p => ({...p, start: local(Math.max(start, p.start)), end: local(Math.min(end, p.end))}));
     }
+    child.structures = (source.structures || []).flatMap(object => {
+      if (object.end === null) {
+        return object.start >= start && object.start <= end ? [{...object, start: local(object.start)}] : [];
+      }
+      const from = Math.max(start, object.start);
+      const to = Math.min(end, object.end);
+      return from < to ? [{...object, start: local(from), end: local(to)}] : [];
+    });
     child.terrain = source.terrain.filter(p => p.x >= start && p.x <= end)
       .map(p => ({...p, x: local(p.x)}));
     if (!child.terrain.some(p => p.x === 0)) child.terrain.unshift({x: 0, z: ground(start)});
@@ -1573,10 +1646,29 @@ function mergeProfiles(first, second) {
     }
   }
 
+  merged.structures = mergeStructures(first, second, joint);
   merged.mergedGround = {joint, first: terrainData(first), second: terrainData(second),
                          signature: terrainSignature(merged)};
   merged.depthHall = Number(defaultHall(merged).toFixed(2));
   return merged;
+}
+
+function mergeStructures(first, second, joint) {
+  const structures = (first.structures || []).map(object => ({...object}));
+  for (const object of second.structures || []) {
+    const continuation = object.start === 0 && structures.find(previous =>
+      previous.id === object.id && previous.type === object.type && previous.name === object.name &&
+      previous.depth === object.depth && (object.end === null
+        ? previous.end === null && previous.start === joint
+        : previous.end === joint));
+    if (continuation) {
+      if (object.end !== null) continuation.end = splitDistance(joint + object.end);
+      continue;
+    }
+    structures.push({...object, start: splitDistance(joint + object.start),
+      end: object.end === null ? null : splitDistance(joint + object.end)});
+  }
+  return structures;
 }
 
 const mergeDialog = document.getElementById("mergeDialog");
@@ -1972,6 +2064,113 @@ document.getElementById('addNetForm').addEventListener('submit', event => {
   addNetStation.focus();
 });
 
+const structureDialog = document.getElementById('structureDialog');
+const structureType = document.getElementById('structureType');
+const structureName = document.getElementById('structureName');
+const structureShape = document.getElementById('structureShape');
+const structureStart = document.getElementById('structureStart');
+const structureEnd = document.getElementById('structureEnd');
+const structureDepth = document.getElementById('structureDepth');
+const structureStatus = document.getElementById('structureStatus');
+let editingStructureIndex = -1;
+
+function updateStructureFields() {
+  const isSection = structureShape.value === 'section';
+  document.getElementById('structureEndGroup').hidden = !isSection;
+  document.getElementById('structureStartLabel').textContent = isSection ? 'Начало, ПК, м' : 'ПК, м';
+  structureStatus.textContent = '';
+}
+
+structureType.addEventListener('change', () => {
+  structureShape.value = STRUCTURE_TYPES[structureType.value].shape;
+  structureName.placeholder = STRUCTURE_TYPES[structureType.value].label;
+  updateStructureFields();
+});
+structureShape.addEventListener('change', updateStructureFields);
+
+function openStructure(index = -1) {
+  editingStructureIndex = index;
+  const object = state.structures[index];
+  structureType.value = object?.type ?? 'fence';
+  structureShape.value = object ? (object.end === null ? 'point' : 'section') : STRUCTURE_TYPES[structureType.value].shape;
+  structureName.value = object?.name ?? '';
+  structureName.placeholder = STRUCTURE_TYPES[structureType.value].label;
+  structureStart.value = object?.start == null ? '' : structureNumber(object.start);
+  structureEnd.value = object?.end == null ? '' : structureNumber(object.end);
+  structureDepth.value = object?.depth == null ? '' : structureNumber(object.depth);
+  document.getElementById('structureTitle').textContent = object ? 'Изменить сооружение' : 'Добавить сооружение';
+  document.getElementById('structureSubmit').textContent = object ? 'Сохранить' : 'Добавить';
+  document.getElementById('structureRange').textContent = `ПК от 0 до ${structureNumber(state.length)} м`;
+  updateStructureFields();
+  structureDialog.showModal();
+  (object ? structureStart : structureType).focus();
+}
+
+function structureInputError(field, message) {
+  structureStatus.textContent = message;
+  field.focus();
+}
+
+document.getElementById('structureForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const start = parseNetDecimal(structureStart);
+  if (!Number.isFinite(start) || start > state.length) {
+    structureInputError(structureStart, 'Введите ПК в пределах профиля.');
+    return;
+  }
+  const end = structureShape.value === 'section' ? parseNetDecimal(structureEnd) : null;
+  if (end !== null && (!Number.isFinite(end) || end <= start || end > state.length)) {
+    structureInputError(structureEnd, 'ПК конца должен быть больше ПК начала и находиться в пределах профиля.');
+    return;
+  }
+  const depth = structureDepth.value.trim() ? parseNetDecimal(structureDepth) : null;
+  if (depth !== null && !Number.isFinite(depth)) {
+    structureInputError(structureDepth, 'Введите глубину основания в метрах.');
+    return;
+  }
+  const type = structureType.value;
+  const name = structureName.value.trim() || STRUCTURE_TYPES[type].label;
+  const previous = state.structures[editingStructureIndex];
+  const object = {id: previous?.id ?? crypto.randomUUID(), type, name, start, end, depth};
+  if (previous) state.structures[editingStructureIndex] = object;
+  else state.structures.push(object);
+  structureDialog.close();
+  renderStructuresList();
+  triggerUpdate();
+});
+
+function structureNumber(number) {
+  return String(number).replace('.', ',');
+}
+
+function structureFoundationText(depth) {
+  if (depth === null) return 'глубина основания неизвестна';
+  if (depth === 0) return 'без основания';
+  return 'глубина основания ' + structureNumber(depth) + ' м';
+}
+
+function renderStructuresList() {
+  const container = document.getElementById('structuresContainer');
+  container.replaceChildren();
+  const ordered = state.structures.map((object, index) => ({object, index}))
+    .sort((a, b) => a.object.start - b.object.start);
+  for (const {object, index} of ordered) {
+    const row = document.createElement('div');
+    row.className = 'net-item';
+    row.innerHTML = '<div class="net-item-header"><strong class="structure-name"></strong><button type="button" class="btn-remove-net" aria-label="Удалить сооружение">✕</button></div><p class="structure-summary"></p><button type="button" class="btn-secondary">Изменить</button>';
+    row.querySelector('strong').textContent = object.name;
+    const station = structureNumber(object.start) + (object.end === null ? '' : '–' + structureNumber(object.end));
+    row.querySelector('p').textContent = `ПК ${station} м · ${structureFoundationText(object.depth)}`;
+    row.querySelector('.btn-secondary').onclick = () => openStructure(index);
+    row.querySelector('.btn-remove-net').onclick = () => {
+      state.structures.splice(index, 1);
+      renderStructuresList();
+      triggerUpdate();
+    };
+    container.append(row);
+  }
+}
+
 function autoOptimizeDepth() {
   if (state.isGNP) { alert("В режиме ГНП авто-углубление недоступно (трасса прямая). Измените глубину входа и выхода вручную."); return; }
   let targetZ = state.depthHall; let safeZ = snapToSafeDepth(targetZ + 1.0); 
@@ -2012,6 +2211,12 @@ function getProfileHtml(s, isMultiPrint) {
   const L = s.length; const R = s.radius;
   let getZ = getTerrainInterpolator(s); 
   
+  const structures = (s.structures || []).flatMap(object => {
+    if (object.end === null) return object.start >= 0 && object.start <= L ? [object] : [];
+    const start = Math.max(0, object.start);
+    const end = Math.min(L, object.end);
+    return start < end ? [{...object, start, end}] : [];
+  });
   let aEnt = s.angleEntry !== undefined ? s.angleEntry : 24;
   let aEx = s.angleExit !== undefined ? s.angleExit : 24;
   
@@ -2024,6 +2229,12 @@ function getProfileHtml(s, isMultiPrint) {
   let pipeMinZ = s.isGNP ? Math.min(zEnt, zEx) : Math.min(...allZ);
   allZ.push(pipeMinZ - 2.5); 
   s.nets.forEach(n => allZ.push(getZ(n.dist) - n.depth));
+  for (const object of structures) {
+    const z1 = getZ(object.start);
+    const z2 = getZ(object.end ?? object.start);
+    allZ.push(z1, z2);
+    if (object.depth > 0) allZ.push(z1 - object.depth, z2 - object.depth);
+  }
   
   let maxZ = Math.ceil(Math.max(...allZ)) + 1; let minZ = Math.floor(Math.min(...allZ));
   let maxDeltaZ = maxZ - minZ; let availableHeight = 450; 
@@ -2203,31 +2414,70 @@ function getProfileHtml(s, isMultiPrint) {
       });
   });
 
+  for (const object of structures) {
+    const config = STRUCTURE_TYPES[object.type];
+    const x1 = toSvgX(object.start);
+    const x2 = toSvgX(object.end ?? object.start);
+    const y1 = toSvgY(getZ(object.start));
+    const y2 = toSvgY(getZ(object.end ?? object.start));
+    const midX = (x1 + x2) / 2;
+    const top = Math.min(y1, y2) - 25;
+    markup += `<g data-structure="${object.type}" stroke="${config.color}" stroke-width="2" fill="none">`;
+    if (object.type === 'fence') {
+      markup += `<path d="M ${x1} ${y1} V ${top} M ${x1-6} ${top+5} h12 M ${x1-6} ${top+13} h12"/>`;
+      if (object.end !== null) {
+        markup += `<path d="M ${x1} ${top+5} H ${x2} V ${y2} M ${x1} ${top+13} H ${x2}"/>`;
+      }
+    } else {
+      const wall1 = object.end === null ? x1 - 10 : x1;
+      const wall2 = object.end === null ? x2 + 10 : x2;
+      markup += `<path fill="#f3f0e9" d="M ${wall1} ${y1} V ${top+8} L ${midX} ${top} L ${wall2} ${top+8} V ${y2} Z"/>`;
+    }
+    if (object.depth > 0) {
+      const bottom1 = y1 + object.depth * scaleY;
+      const bottom2 = y2 + object.depth * scaleY;
+      const foundation = object.end === null
+        ? `M ${x1-3} ${y1} V ${bottom1} H ${x1+3} V ${y1}`
+        : `M ${x1} ${y1} V ${bottom1} L ${x2} ${bottom2} V ${y2}`;
+      markup += `<path data-foundation stroke-dasharray="4,3" d="${foundation}"/>`;
+    }
+    markup += '</g>';
+    const depthLabel = object.depth === null ? 'основание: глубина не указана'
+      : object.depth === 0 ? 'без основания'
+      : 'глубина основания ' + structureNumber(object.depth) + ' м';
+    surfaceLabels.push({x:midX, baseY:top-8, anchorY:top, text:object.name, detail:depthLabel,
+      color:config.color, priority:2});
+  }
+
   /* РАЗРЕШЕНИЕ КОНФЛИКТОВ ТЕКСТОВЫХ МЕТОК НА ПОВЕРХНОСТИ */
   surfaceLabels.sort((a, b) => a.priority - b.priority || a.x - b.x);
   let placedLabels = [];
   surfaceLabels.forEach(lbl => {
-    let halfW = lbl.text.length * 4.3 + 8;
-    let y = lbl.baseY;
+    let halfW = Math.max(lbl.text.length * 4.3, (lbl.detail?.length ?? 0) * 3.8) + 8;
+    const labelHeight = lbl.detail ? 31 : 17;
+    const labelX = lbl.detail ? Math.min(1540 - halfW, Math.max(halfW + 12, lbl.x)) : lbl.x;
+    const labelText = lbl.text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    let y = lbl.baseY - (lbl.detail ? 14 : 0);
     let safetyCounter = 0;
     while (safetyCounter < 12) {
       let conflict = placedLabels.some(p => {
-        let overlapX = Math.abs(lbl.x - p.x) < (halfW + p.halfW);
-        let overlapY = Math.abs(y - p.y) < 17;
+        let overlapX = Math.abs(labelX - p.x) < (halfW + p.halfW);
+        let overlapY = y - 16 < p.bottom && y + labelHeight - 16 > p.top;
         return overlapX && overlapY;
       });
       if (!conflict) break;
       y -= 18;
       safetyCounter++;
     }
-    placedLabels.push({ x: lbl.x, y: y, halfW: halfW });
+    placedLabels.push({ x: labelX, top: y - 16, bottom: y + labelHeight - 16, halfW });
 
-    if (lbl.baseY - y >= 16) {
-      markup += `<line x1="${lbl.x}" y1="${lbl.anchorY}" x2="${lbl.x}" y2="${y + 4}" stroke="${lbl.color}" stroke-width="0.9" stroke-dasharray="2,2" opacity="0.7" />`;
+    if (lbl.baseY - y >= 16 || labelX !== lbl.x || lbl.detail) {
+      markup += `<line x1="${lbl.x}" y1="${lbl.anchorY}" x2="${labelX}" y2="${y + (lbl.detail ? 14 : 4)}" stroke="${lbl.color}" stroke-width="0.9" stroke-dasharray="2,2" opacity="0.7" />`;
     }
     markup += `
-      <text x="${lbl.x}" y="${y}" text-anchor="middle" font-size="14" font-weight="bold" fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">${lbl.text}</text>
-      <text x="${lbl.x}" y="${y}" text-anchor="middle" font-size="14" font-weight="bold" fill="${lbl.color}">${lbl.text}</text>`;
+      <text x="${labelX}" y="${y}" text-anchor="middle" font-size="14" font-weight="bold" fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">${labelText}</text>
+      <text x="${labelX}" y="${y}" text-anchor="middle" font-size="14" font-weight="bold" fill="${lbl.color}">${labelText}</text>
+      ${lbl.detail ? `<text x="${labelX}" y="${y+13}" text-anchor="middle" font-size="12" fill="${lbl.color}">${lbl.detail}</text>` : ''}`;
   });
 
   const entryWidth = s.pitWidthEntry ? s.pitWidthEntry * scaleX : 15;
@@ -2333,8 +2583,15 @@ function getProfileHtml(s, isMultiPrint) {
       legendItems.push({ svg: `<circle cx="15" cy="0" r="5" fill="${conf.color}" stroke="${conf.color}" stroke-width="1.2" />`, text: conf.label });
   });
 
+  for (const [type, config] of Object.entries(STRUCTURE_TYPES)) {
+    if (structures.some(object => object.type === type)) {
+      legendItems.push({svg:`<g transform="translate(0, 7)" fill="none" stroke="${config.color}" stroke-width="2">${config.symbol}</g>`,
+        text:config.label});
+    }
+  }
+
   const legendX = 530;
-  const legendItemHeight = 24;
+  const legendItemHeight = legendItems.length > 14 ? 22 : 24;
   const legendColumnWidth = 315;
   const legendRows = Math.max(1, Math.floor((1080 - notesY) / legendItemHeight));
   let legendMarkup = `<g transform="translate(${legendX}, ${notesY})"><text x="0" y="0" font-size="15" font-weight="bold" fill="#333">Условные обозначения:</text>`;
@@ -2350,7 +2607,7 @@ function getProfileHtml(s, isMultiPrint) {
     <div class="sheet ${isMultiPrint ? 'print-page' : ''}">
       <div class="frame">
         <div class="title-block">ПРОДОЛЬНЫЙ ПРОФИЛЬ ЗАКРЫТОГО ПЕРЕХОДА МЕТОДОМ ${s.isGNP ? 'ГНП' : 'ГНБ'} №${s.hddNumber}
-          <div class="subtitle">Длина перехода L = ${L.toFixed(1)} м, количество пересечений - <strong>${s.nets.length}</strong></div>
+          <div class="subtitle">Длина перехода L = ${L.toFixed(1)} м, количество пересечений - <strong>${s.nets.length + structures.length}</strong></div>
         </div>
         <div class="svg-container">
           <svg viewBox="0 0 1560 1100">
@@ -2376,11 +2633,11 @@ let netMarker;
 let readGround;
 
 function showObjects(view) {
-  const isNets = view === 'nets';
-  document.getElementById('netView').hidden = !isNets;
-  document.getElementById('surfaceView').hidden = isNets;
-  document.getElementById('netViewButton').setAttribute('aria-pressed', isNets);
-  document.getElementById('surfaceViewButton').setAttribute('aria-pressed', !isNets);
+  for (const [tab, prefix] of [['nets','net'], ['surface','surface'], ['structures','structure']]) {
+    const active = tab === view;
+    document.getElementById(prefix + 'View').hidden = !active;
+    document.getElementById(prefix + 'ViewButton').setAttribute('aria-pressed', active);
+  }
 }
 
 function drawEditorOverlay() {
