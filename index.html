@@ -1706,9 +1706,10 @@ function toggleGNP() {
     let isGNP = document.getElementById('chkIsGNP').checked;
     if (!!state.isGNP === isGNP) return;
     state.isGNP = isGNP;
+    state.pitDepthEntry = isGNP ? 1.0 : 2.0;
+    state.pitDepthExit = isGNP ? 1.0 : 2.0;
     if (isGNP) {
         state.entryDepth = 1.0; state.exitDepth = 1.0;
-        state.pitDepthEntry = 1.0; state.pitDepthExit = 1.0;
     }
     sortProfiles();
     renderTabs();
