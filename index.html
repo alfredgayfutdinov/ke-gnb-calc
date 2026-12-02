@@ -1739,6 +1739,13 @@ function addRail() {
 function updateRailDist(i, val) { state.rails[i].dist = parseFloat(val) || 0; triggerUpdate(); }
 function removeRail(i) { state.rails.splice(i, 1); renderRailsList(); triggerUpdate(); }
 
+function netDisplayName(net) {
+  const match = /^(.*) [1-9][0-9]*$/.exec(net.name);
+  const legacyHeatName = net.type === 'heat' && match?.[1] === 'Теплотрасса';
+  return match && (match[1] === NET_TYPES[net.type]?.label || legacyHeatName)
+    ? match[1] : net.name;
+}
+
 function renderNetsList() {
   const container = document.getElementById('netsContainer'); container.innerHTML = '';
   document.getElementById('netsCountBadge').textContent = state.nets.length + ' сетей';
@@ -1753,7 +1760,7 @@ function renderNetsList() {
         <button class="btn-remove-net" onclick="removeNet(${net._origIdx})">✕</button>
       </div>
       <div class="form-row">
-        <div class="form-group" style="flex:2"><input type="text" value="${net.name}" onchange="updateNetName(${net._origIdx}, this.value)" placeholder="Название"></div>
+        <div class="form-group" style="flex:2"><input type="text" value="${netDisplayName(net)}" onchange="updateNetName(${net._origIdx}, this.value)" placeholder="Название"></div>
         <div class="form-group" style="flex:1"><input type="number" step="0.5" value="${net.dist}" onchange="updateNetDist(${net._origIdx}, this.value)" placeholder="ПК"></div>
         <div class="form-group" style="flex:1"><input type="number" step="0.1" value="${net.depth}" onchange="updateNetDepth(${net._origIdx}, this.value)" placeholder="Гл"></div>
       </div>`;
@@ -1779,7 +1786,7 @@ function addNetPrompt() {
     for (let j = 0; j < count; j++) {
        let distInput = prompt(`📍 Пикет (ПК) для "${step.defaultName}" (${j + 1}/${count}):`, "");
        if (distInput !== null && distInput.trim() !== "") {
-           state.nets.push({ type: step.id, name: step.defaultName + (count > 1 ? ` ${j + 1}` : ''), dist: parseFloat(distInput.replace(',', '.')) || 0, depth: step.defaultDepth });
+           state.nets.push({ type: step.id, name: step.defaultName, dist: parseFloat(distInput.replace(',', '.')) || 0, depth: step.defaultDepth });
            addedAny = true;
        }
     }
@@ -1793,8 +1800,7 @@ function confirmSingleNet() {
   const type = document.getElementById('modalNetType').value;
   const dist = parseFloat(document.getElementById('modalNetDist').value.replace(',', '.')) || 0;
   const conf = NET_TYPES[type];
-  const sameTypeCount = state.nets.filter(n => n.type === type).length;
-  state.nets.push({ type: type, name: conf.label + (sameTypeCount > 0 ? ` ${sameTypeCount + 1}` : ''), dist: dist, depth: conf.defaultDepth });
+  state.nets.push({ type: type, name: conf.label, dist: dist, depth: conf.defaultDepth });
   document.getElementById('modalNetDist').value = ''; document.getElementById('modalNetDist').focus();
   renderNetsList(); triggerUpdate();
 }
@@ -2093,7 +2099,7 @@ function getProfileHtml(s, isMultiPrint) {
     const isUnderNorm = deltaHVal < 0.49; 
     let staggerOffset = (index % 2) * 25; 
     const textEndY = gridBottomY + 38 + staggerOffset; 
-    const paramStr = `${net.name}, Δh=${deltaHStr}м${isUnderNorm ? ' (! < 0,5м)' : ''}`;
+    const paramStr = `${netDisplayName(net)}, Δh=${deltaHStr}м${isUnderNorm ? ' (! < 0,5м)' : ''}`;
     const textFill = isUnderNorm ? '#d32f2f' : conf.color; const textWeight = isUnderNorm ? 'bold' : 'normal';
 
     linesMarkup += `
