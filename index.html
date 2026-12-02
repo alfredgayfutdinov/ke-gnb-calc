@@ -582,6 +582,35 @@
 </head>
 <body>
 
+<dialog id="mergeDialog" class="modal-box" style="color:inherit">
+  <form id="mergeForm">
+    <h3>Объединить прокол</h3>
+    <div class="form-group">
+      <label for="mergeNeighbor">С каким проколом провести объединение?</label>
+      <select id="mergeNeighbor" required></select>
+    </div>
+    <p id="mergeStatus" role="status"></p>
+    <div class="modal-buttons">
+      <button type="button" class="btn-secondary" onclick="mergeDialog.close()">Отмена</button>
+      <button class="btn-add-net">Объединить</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="splitDialog" class="modal-box" style="max-height:85vh;overflow:auto;color:inherit">
+  <form id="splitForm">
+    <h3>Разделить прокол</h3>
+    <label for="splitCount">На сколько проколов разделился данный профиль ГНБ?</label>
+    <input id="splitCount" type="number" min="2" step="1" value="2" required>
+    <div id="splitLengths"></div>
+    <p id="splitStatus" role="status"></p>
+    <div class="modal-buttons">
+      <button type="button" class="btn-secondary" onclick="splitDialog.close()">Отмена</button>
+      <button class="btn-add-net" id="splitSubmit">Далее</button>
+    </div>
+  </form>
+</dialog>
+
 <div class="modal-overlay" id="singleNetModal">
   <div class="modal-box">
     <h3>Добавить коммуникацию</h3>
@@ -632,6 +661,9 @@
         <input type="number" id="inpLength" value="60" step="1" onchange="triggerUpdate()">
       </div>
     </div>
+
+    <button id="splitButton" class="btn-secondary" onclick="openSplit()">Разделить прокол</button>
+    <button id="mergeButton" class="btn-secondary" onclick="openMerge()">Объединить прокол</button>
 
     <div class="section-title">Отметки рельефа (ПК, Z)</div>
     <div id="terrainContainer"></div>
@@ -916,11 +948,11 @@ function downloadPngFallback(blob) {
     document.body.removeChild(a);
 }
 
-function getNextNumber(isGNP, excludeProfile = null) {
+function getNextNumber(isGNP) {
     let maxNum = 0;
     profiles.forEach(p => {
-        if (p !== excludeProfile && !!p.isGNP === isGNP) {
-            let num = parseInt(p.hddNumber);
+        if (!!p.isGNP === isGNP) {
+            let num = Math.max(...String(p.hddNumber).split("/").map(part => parseInt(part) || 0));
             if (!isNaN(num) && num > maxNum) { maxNum = num; }
         }
     });
@@ -932,7 +964,10 @@ function sortProfiles() {
     let currentProf = profiles[activeProfileIdx];
     profiles.sort((a, b) => {
         if (!!a.isGNP !== !!b.isGNP) { return a.isGNP ? 1 : -1; }
-        return parseInt(a.hddNumber) - parseInt(b.hddNumber);
+        const first = String(a.hddNumber);
+        const second = String(b.hddNumber);
+        const order = first.split("/")[0].localeCompare(second.split("/")[0], "ru", {numeric: true});
+        return order || first.localeCompare(second, "ru", {numeric: true});
     });
     activeProfileIdx = profiles.indexOf(currentProf);
 }
@@ -980,7 +1015,27 @@ function createSplineInterpolator(pts) {
     };
 }
 
+function terrainSignature(s) {
+    return JSON.stringify([s.terrain, s.asphalts, s.gravels]);
+}
+
+function terrainData(profile) {
+    const {terrain, asphalts, gravels, splitGround, mergedGround} = profile;
+    return {terrain, asphalts, gravels, splitGround, mergedGround};
+}
+
 function getTerrainInterpolator(s) {
+    const merged = s.mergedGround;
+    if (merged && terrainSignature(s) === merged.signature) {
+        const first = getTerrainInterpolator(merged.first);
+        const second = getTerrainInterpolator(merged.second);
+        return x => x <= merged.joint ? first(x) : second(x - merged.joint);
+    }
+    const saved = s.splitGround;
+    if (saved && terrainSignature(s) === saved.signature) {
+        const original = getTerrainInterpolator(saved.source);
+        return x => original(saved.offset + x);
+    }
     let basePts = s.terrain.map(p => ({x: p.x, z: p.z}));
     basePts.sort((a,b) => a.x - b.x);
     let baseSpline = createSplineInterpolator(basePts);
@@ -1181,18 +1236,22 @@ function snapToSafeDepth(targetZ) {
 
 function autoSetDepth5m() {
   if (!state || state.isGNP) return;
-  let getZ = getTerrainInterpolator(state);
-  let zEnt = getZ(0) - state.entryDepth;
-  let zEx = getZ(state.length) - state.exitDepth;
-  let tanBeta = state.length > 0 ? (zEx - zEnt) / state.length : 0;
+  state.depthHall = defaultHall(state);
+  document.getElementById('inpHall').value = state.depthHall.toFixed(2);
+}
+
+function defaultHall(profile) {
+  let getZ = getTerrainInterpolator(profile);
+  let zEnt = getZ(0) - profile.entryDepth;
+  let zEx = getZ(profile.length) - profile.exitDepth;
+  let tanBeta = profile.length > 0 ? (zEx - zEnt) / profile.length : 0;
 
   let minOffset = getZ(0);
-  for (let x = 0.5; x <= state.length; x += 0.5) {
+  for (let x = 0.5; x <= profile.length; x += 0.5) {
       let relZ = getZ(x) - x * tanBeta;
       if (relZ < minOffset) minOffset = relZ;
   }
-  state.depthHall = minOffset - 5.0;
-  document.getElementById('inpHall').value = state.depthHall.toFixed(2);
+  return minOffset - 5.0;
 }
 
 function renderTabs() {
@@ -1240,6 +1299,197 @@ function switchTab(idx) {
   renderNetsList();
   triggerUpdate();
 }
+
+function splitDistance(value) {
+  return Number(value.toFixed(9));
+}
+
+function splitProfile(source, lengths) {
+  if (lengths.length < 2 || lengths.some(x => !Number.isFinite(x) || x <= 0) ||
+      splitDistance(lengths.reduce((sum, x) => sum + x, 0) - source.length) !== 0) {
+    throw new Error("Сумма положительных длин должна совпадать с длиной профиля.");
+  }
+  const ground = getTerrainInterpolator(source);
+  const inherited = source.splitGround;
+  const keepOriginal = inherited && inherited.signature === terrainSignature(source);
+  const original = keepOriginal ? inherited.source : terrainData(source);
+  let end = 0;
+  return lengths.map((length, i) => {
+    const start = end;
+    end = splitDistance(start + length);
+    const local = x => splitDistance(x - start);
+    const child = {...source, length, hddNumber: source.hddNumber + "." + (i + 1)};
+    delete child.mergedGround;
+    for (const key of ["nets", "rails"]) {
+      child[key] = (source[key] || []).filter(p => p.dist >= start && p.dist <= end)
+        .map(p => ({...p, dist: local(p.dist)}));
+    }
+    for (const key of ["asphalts", "gravels", "trees"]) {
+      child[key] = source[key].filter(p => Math.max(start, p.start) < Math.min(end, p.end))
+        .map(p => ({...p, start: local(Math.max(start, p.start)), end: local(Math.min(end, p.end))}));
+    }
+    child.terrain = source.terrain.filter(p => p.x >= start && p.x <= end)
+      .map(p => ({...p, x: local(p.x)}));
+    if (!child.terrain.some(p => p.x === 0)) child.terrain.unshift({x: 0, z: ground(start)});
+    if (!child.terrain.some(p => p.x === length)) child.terrain.push({x: length, z: ground(end)});
+    child.splitGround = {source: original, offset: (keepOriginal ? inherited.offset : 0) + start,
+                         signature: terrainSignature(child)};
+    if (i > 0) {
+      child.entryDepth = child.pitDepthEntry = 2;
+      child.pitWidthEntry = 2;
+    }
+    if (i < lengths.length - 1) {
+      child.exitDepth = child.pitDepthExit = 2;
+      child.pitWidthExit = 2;
+    }
+    child.depthHall = Number(defaultHall(child).toFixed(2));
+    return child;
+  });
+}
+
+const splitDialog = document.getElementById("splitDialog");
+const splitCount = document.getElementById("splitCount");
+const splitLengths = document.getElementById("splitLengths");
+const splitStatus = document.getElementById("splitStatus");
+const splitSubmit = document.getElementById("splitSubmit");
+
+function openSplit() {
+  splitCount.value = 2;
+  resetSplitLengths();
+  splitDialog.showModal();
+  splitCount.focus();
+}
+
+function resetSplitLengths() {
+  splitLengths.replaceChildren();
+  splitStatus.textContent = "Длина исходного профиля — " + state.length + " м.";
+  splitSubmit.textContent = "Далее";
+}
+
+splitCount.addEventListener("input", resetSplitLengths);
+document.getElementById("splitForm").addEventListener("submit", event => {
+  event.preventDefault();
+  if (!splitLengths.childElementCount) {
+    for (let i = 1; i <= splitCount.valueAsNumber; i++) {
+      const label = document.createElement("label");
+      label.textContent = "Длина прокола №" + state.hddNumber + "." + i + " (м)";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.inputMode = "decimal";
+      input.required = true;
+      label.appendChild(input);
+      splitLengths.appendChild(label);
+    }
+    splitLengths.querySelector("input").focus();
+    splitSubmit.textContent = "Разделить";
+    return;
+  }
+  const lengths = Array.from(splitLengths.querySelectorAll("input"),
+    field => Number(field.value.trim().replace(",", ".")));
+  try {
+    const parts = splitProfile(state, lengths);
+    if (parts.some(part => profiles.some(p => !p.isGNP && p.hddNumber === part.hddNumber))) {
+      throw new Error("Один из номеров уже занят. Измените номер исходного профиля.");
+    }
+    profiles.splice(activeProfileIdx, 1, ...parts);
+    sortProfiles();
+    switchTab(profiles.indexOf(parts[0]));
+    splitDialog.close();
+  } catch (error) {
+    splitStatus.textContent = error.message;
+  }
+});
+
+function mergeProfiles(first, second) {
+  const joint = first.length;
+  const length = splitDistance(joint + second.length);
+  const firstGround = getTerrainInterpolator(first);
+  const secondGround = getTerrainInterpolator(second);
+  const firstJointZ = firstGround(joint);
+  const secondJointZ = secondGround(0);
+  const merged = {
+    ...first,
+    hddNumber: first.hddNumber + "/" + second.hddNumber,
+    length,
+    exitDepth: second.exitDepth,
+    angleExit: second.angleExit,
+    pitDepthExit: second.pitDepthExit,
+    pitWidthExit: second.pitWidthExit
+  };
+  delete merged.splitGround;
+
+  merged.terrain = first.terrain.filter(p => p.x >= 0 && p.x <= joint).map(p => ({...p}));
+  for (const point of second.terrain.filter(p => p.x >= 0 && p.x <= second.length)) {
+    if (point.x === 0 && merged.terrain.some(p => p.x === joint && p.z === point.z)) continue;
+    merged.terrain.push({...point, x: splitDistance(joint + point.x)});
+  }
+  if (!merged.terrain.some(p => p.x === joint)) merged.terrain.push({x: joint, z: firstJointZ});
+  merged.terrain.sort((a, b) => a.x - b.x);
+
+  for (const key of ["asphalts", "gravels", "trees"]) {
+    const ranges = (profile, offset) => profile[key].map(p => ({
+      ...p, start: splitDistance(offset + Math.max(0, p.start)),
+      end: splitDistance(offset + Math.min(profile.length, p.end))
+    })).filter(p => p.start < p.end);
+    merged[key] = [...ranges(first, 0), ...ranges(second, joint)];
+  }
+
+  for (const key of ["rails", "nets"]) {
+    const left = (first[key] || []).filter(p => p.dist >= 0 && p.dist <= joint);
+    merged[key] = left.map(p => ({...p}));
+    for (const point of (second[key] || []).filter(p => p.dist >= 0 && p.dist <= second.length)) {
+      const shifted = {...point, dist: splitDistance(joint + point.dist)};
+      if (point.dist === 0) {
+        if (key === "nets") shifted.depth += firstJointZ - secondJointZ;
+        const duplicate = left.some(p => p.dist === joint && (key === "rails" ||
+          (p.type === shifted.type && p.name === shifted.name && Math.abs(p.depth - shifted.depth) < 1e-9)));
+        if (duplicate) continue;
+      }
+      merged[key].push(shifted);
+    }
+  }
+
+  merged.mergedGround = {joint, first: terrainData(first), second: terrainData(second),
+                         signature: terrainSignature(merged)};
+  merged.depthHall = Number(defaultHall(merged).toFixed(2));
+  return merged;
+}
+
+const mergeDialog = document.getElementById("mergeDialog");
+const mergeNeighbor = document.getElementById("mergeNeighbor");
+const mergeStatus = document.getElementById("mergeStatus");
+
+function mergeNeighbors() {
+  return [activeProfileIdx - 1, activeProfileIdx + 1].filter(i => profiles[i] && !profiles[i].isGNP);
+}
+
+function openMerge() {
+  mergeNeighbor.replaceChildren(new Option("Выбери соседний прокол", ""));
+  for (const i of mergeNeighbors()) {
+    const p = profiles[i];
+    mergeNeighbor.add(new Option("ГНБ №" + p.hddNumber + " · " + p.length + " м", i));
+  }
+  mergeStatus.textContent = "";
+  mergeDialog.showModal();
+}
+
+document.getElementById("mergeForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const neighbor = Number(mergeNeighbor.value);
+  if (state.isGNP || !mergeNeighbor.value || !mergeNeighbors().includes(neighbor)) return;
+  const index = Math.min(activeProfileIdx, neighbor);
+  const first = profiles[index];
+  const second = profiles[index + 1];
+  const number = first.hddNumber + "/" + second.hddNumber;
+  if (profiles.some(p => p !== first && p !== second && !p.isGNP && String(p.hddNumber) === number)) {
+    mergeStatus.textContent = "Профиль №" + number + " уже существует.";
+    return;
+  }
+  const combined = mergeProfiles(first, second);
+  profiles.splice(index, 2, combined);
+  switchTab(index);
+  mergeDialog.close();
+});
 
 function addNewTab() {
   let isGNP = false;
@@ -1331,9 +1581,7 @@ function loadProject(event) {
 function toggleGNP() {
     let isGNP = document.getElementById('chkIsGNP').checked;
     if (!!state.isGNP === isGNP) return;
-    let newNum = getNextNumber(isGNP, state);
     state.isGNP = isGNP;
-    state.hddNumber = newNum;
     if (isGNP) {
         state.entryDepth = 1.0; state.exitDepth = 1.0;
         state.pitDepthEntry = 1.0; state.pitDepthExit = 1.0;
@@ -1345,6 +1593,9 @@ function toggleGNP() {
 }
 
 function syncInputs() {
+  document.getElementById('splitButton').hidden = !!state.isGNP;
+  document.getElementById('mergeButton').hidden = !!state.isGNP;
+  document.getElementById('mergeButton').disabled = mergeNeighbors().length === 0;
   document.getElementById('chkIsGNP').checked = !!state.isGNP;
   document.getElementById('inpNumber').value = state.hddNumber;
   document.getElementById('inpLength').value = state.length;
@@ -1574,6 +1825,8 @@ document.getElementById('viewportArea').addEventListener('wheel', function(e) { 
 
 /* --- ГЕНЕРАЦИЯ SVG ЧЕРТЕЖА --- */
 function getProfileHtml(s, isMultiPrint) {
+  const hatchId = Array.from(String(s.hddNumber), char => char.codePointAt(0).toString(16)).join("-")
+    + (s.isGNP ? "-gnp" : "-gnb");
   const L = s.length; const R = s.radius;
   let getZ = getTerrainInterpolator(s); 
   
@@ -1682,7 +1935,7 @@ function getProfileHtml(s, isMultiPrint) {
     const y = toSvgY(getZ(a.start)); const w = toSvgX(a.end) - toSvgX(a.start);
     markup += `
       <rect x="${toSvgX(a.start)-2}" y="${y-16}" width="4" height="16" fill="#333" />
-      <rect x="${toSvgX(a.start)}" y="${y-10}" width="${w}" height="10" fill="url(#asphaltHatch_${s.hddNumber})" stroke="#111" stroke-width="1.8" />
+      <rect x="${toSvgX(a.start)}" y="${y-10}" width="${w}" height="10" fill="url(#asphaltHatch_${hatchId})" stroke="#111" stroke-width="1.8" />
       <rect x="${toSvgX(a.end)-2}" y="${y-16}" width="4" height="16" fill="#333" />`;
     let midX = (a.start + a.end) / 2;
     surfaceLabels.push({
@@ -1709,7 +1962,7 @@ function getProfileHtml(s, isMultiPrint) {
     const y = toSvgY(getZ(g.start)); const w = toSvgX(g.end) - toSvgX(g.start);
     markup += `
       <rect x="${toSvgX(g.start)-2}" y="${y-16}" width="4" height="16" fill="#888" />
-      <rect x="${toSvgX(g.start)}" y="${y-10}" width="${w}" height="10" fill="url(#gravelHatch_${s.hddNumber})" stroke="#777" stroke-width="1.8" />
+      <rect x="${toSvgX(g.start)}" y="${y-10}" width="${w}" height="10" fill="url(#gravelHatch_${hatchId})" stroke="#777" stroke-width="1.8" />
       <rect x="${toSvgX(g.end)-2}" y="${y-16}" width="4" height="16" fill="#888" />`;
     let midX = (g.start + g.end) / 2;
     surfaceLabels.push({
@@ -1795,15 +2048,16 @@ function getProfileHtml(s, isMultiPrint) {
       <text x="${lbl.x}" y="${y}" text-anchor="middle" font-size="14" font-weight="bold" fill="${lbl.color}">${lbl.text}</text>`;
   });
 
-  const pitWidthPx = 15; 
+  const entryWidth = s.pitWidthEntry ? s.pitWidthEntry * scaleX : 15;
+  const exitWidth = s.pitWidthExit ? s.pitWidthExit * scaleX : 15; 
   const pitDepthEntryPx = (s.pitDepthEntry !== undefined ? s.pitDepthEntry : 2.0) * scaleY;
   const pitDepthExitPx = (s.pitDepthExit !== undefined ? s.pitDepthExit : 2.0) * scaleY;
   const startPitY = toSvgY(getZ(0)); const endPitY = toSvgY(getZ(L));
   
   markup += `
-    <rect x="${toSvgX(0) - pitWidthPx}" y="${startPitY}" width="${pitWidthPx}" height="${pitDepthEntryPx}" fill="url(#pitHatch_${s.hddNumber})" stroke="#ff00ff" stroke-width="1.5" />
+    <rect x="${toSvgX(0) - entryWidth}" y="${startPitY}" width="${entryWidth}" height="${pitDepthEntryPx}" fill="url(#pitHatch_${hatchId})" stroke="#ff00ff" stroke-width="1.5" />
     <line x1="${toSvgX(0)}" y1="${startPitY}" x2="${toSvgX(0)}" y2="${startPitY+pitDepthEntryPx}" stroke="#ff00ff" stroke-width="2.5" />
-    <rect x="${toSvgX(L)}" y="${endPitY}" width="${pitWidthPx}" height="${pitDepthExitPx}" fill="url(#pitHatch_${s.hddNumber})" stroke="#ff00ff" stroke-width="1.5" />
+    <rect x="${toSvgX(L)}" y="${endPitY}" width="${exitWidth}" height="${pitDepthExitPx}" fill="url(#pitHatch_${hatchId})" stroke="#ff00ff" stroke-width="1.5" />
     <line x1="${toSvgX(L)}" y1="${endPitY}" x2="${toSvgX(L)}" y2="${endPitY+pitDepthExitPx}" stroke="#ff00ff" stroke-width="2.5" />
   `;
 
@@ -1869,9 +2123,9 @@ function getProfileHtml(s, isMultiPrint) {
 
   let legendItems = [];
   legendItems.push({ svg: `<path d="M 0 0 L 30 0" fill="none" stroke="#ff00ff" stroke-width="6" /><path d="M 0 0 L 30 0" fill="none" stroke="#cc00cc" stroke-width="1.5" stroke-dasharray="6,3" />`, text: `Проектируемая трасса ${s.isGNP ? 'ГНП' : 'ГНБ'}` });
-  legendItems.push({ svg: `<rect x="0" y="-8" width="30" height="16" fill="url(#pitHatch_${s.hddNumber})" stroke="#ff00ff" stroke-width="1.5" />`, text: "Стартовый / приемный приямок" });
-  if (s.asphalts.length > 0) legendItems.push({ svg: `<rect x="0" y="-8" width="30" height="16" fill="url(#asphaltHatch_${s.hddNumber})" stroke="#111" stroke-width="1.5" />`, text: "Асфальтобетонное покрытие" });
-  if (s.gravels.length > 0) legendItems.push({ svg: `<rect x="0" y="-8" width="30" height="16" fill="url(#gravelHatch_${s.hddNumber})" stroke="#777" stroke-width="1.5" />`, text: "Щебеночное покрытие" });
+  legendItems.push({ svg: `<rect x="0" y="-8" width="30" height="16" fill="url(#pitHatch_${hatchId})" stroke="#ff00ff" stroke-width="1.5" />`, text: "Стартовый / приемный приямок" });
+  if (s.asphalts.length > 0) legendItems.push({ svg: `<rect x="0" y="-8" width="30" height="16" fill="url(#asphaltHatch_${hatchId})" stroke="#111" stroke-width="1.5" />`, text: "Асфальтобетонное покрытие" });
+  if (s.gravels.length > 0) legendItems.push({ svg: `<rect x="0" y="-8" width="30" height="16" fill="url(#gravelHatch_${hatchId})" stroke="#777" stroke-width="1.5" />`, text: "Щебеночное покрытие" });
   if (rails.length > 0) {
     legendItems.push({ 
       svg: `<rect x="2" y="0" width="26" height="6" fill="#5d4037" stroke="#222" stroke-width="0.8" />
@@ -1911,9 +2165,9 @@ function getProfileHtml(s, isMultiPrint) {
         <div class="svg-container">
           <svg viewBox="0 0 1560 1100">
             <defs>
-              <pattern id="pitHatch_${s.hddNumber}" width="8" height="8" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="8" stroke="#ff00ff" stroke-width="1.2" /></pattern>
-              <pattern id="asphaltHatch_${s.hddNumber}" width="6" height="6" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#444" stroke-width="0.8" /></pattern>
-              <pattern id="gravelHatch_${s.hddNumber}" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#888" /><circle cx="6" cy="5" r="2" fill="#aaa" /><circle cx="3" cy="7" r="1" fill="#666" /></pattern>
+              <pattern id="pitHatch_${hatchId}" width="8" height="8" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="8" stroke="#ff00ff" stroke-width="1.2" /></pattern>
+              <pattern id="asphaltHatch_${hatchId}" width="6" height="6" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#444" stroke-width="0.8" /></pattern>
+              <pattern id="gravelHatch_${hatchId}" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#888" /><circle cx="6" cy="5" r="2" fill="#aaa" /><circle cx="3" cy="7" r="1" fill="#666" /></pattern>
             </defs>
             ${markup}
           </svg>
