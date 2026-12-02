@@ -578,6 +578,91 @@
     .print-page { page-break-after: always; break-after: page; }
     .print-page:last-child { page-break-after: auto; break-after: auto; }
   }
+  /* Экран редактора */
+  :root {
+    --bg-obsidian:#202328; --bg-glass-panel:#202328; --bg-input:#181b20;
+    --text-main:#eeece7; --text-value:#eeece7; --text-muted:#b1b2b1;
+    --accent-cyan:#f1bc69; --accent-violet:#745b38; --accent-violet-bright:#a9834e;
+    --border-glass:#383d45; --border-glass-light:#4b5058;
+    --neon-cyan-border:#3e434a; --neon-violet-border:#3e434a;
+  }
+  [hidden] { display:none !important; }
+  body { background:#202328; font-family:"Instrument Sans","Segoe UI",sans-serif; }
+  .project-bar,.profile-bar { background:#202328; border-bottom:1px solid #3e434a; }
+  .project-bar,.brand,.project-actions,.project-files { display:flex; align-items:center; gap:9px; }
+  .project-bar { justify-content:space-between; padding:9px 16px; }
+  .brand { gap:11px; white-space:nowrap; font-size:17px; }
+  .project-bar button,.action-menu summary { white-space:nowrap; }
+  .action-menu { position:relative; }
+  .action-menu summary { cursor:pointer; padding:7px 12px; background:#f1bc69; color:#221a11; border-radius:5px; font-size:12px; font-weight:700; }
+  .menu-items { position:absolute; z-index:200; right:0; top:calc(100% + 6px); display:grid; gap:6px; background:#24272e; border:1px solid #4b5058; border-radius:6px; padding:8px; }
+  .profile-bar { min-width:0; }
+  .tabs-container { padding:0 12px; background:#1b1e23; border:0; }
+  .tab-btn.active { color:#f1bc69; background:#30291f; border-color:#f1bc69; text-shadow:none; }
+  .tab-add { color:#f1bc69; background:#24272e; }
+  .sidebar { width:auto; min-width:0; min-height:0; background:#202328; box-shadow:none; backdrop-filter:none; }
+  .sidebar-header { padding:13px 15px; background:#24272e; }
+  .sidebar-header h2 { background:none; color:#eeece7; -webkit-text-fill-color:currentColor; filter:none; font-size:14px; letter-spacing:0; }
+  .sidebar-body { min-height:0; padding:10px 12px; }
+  .sidebar-footer { background:#202328; padding:9px 12px; }
+  .section-title { color:#ded9cc; background:none; text-shadow:none; }
+  .inspector-section { border-bottom:1px solid #383d45; padding:0 0 8px; margin-bottom:8px; }
+  .inspector-section > summary { cursor:pointer; font-size:13px; font-weight:650; padding:7px 0; color:#eeece7; }
+  .inspector-section label,#netsCountBadge { text-shadow:none !important; }
+  .profile-tools { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:4px; }
+  input[type="number"],.zoom-val,#stationReadout,#drawingLength { font-family:"IBM Plex Mono",Consolas,monospace; font-variant-numeric:tabular-nums; }
+  .btn-primary,.btn-success,.btn-secondary,.btn-add-net,.btn-zoom { background:#272b31; color:#eeece7; border:1px solid #494e56; border-radius:5px; box-shadow:none; text-shadow:none; }
+  .btn-primary:hover,.btn-success:hover,.btn-secondary:hover,.btn-add-net:hover,.btn-zoom:hover { background:#35312b; border-color:#c49b60; box-shadow:none; }
+  button:disabled { opacity:.45; cursor:default; }
+  .layer-tabs { display:flex; padding:0 12px; border-bottom:1px solid #383d45; }
+  .layer-tabs button { border:0; border-bottom:2px solid transparent; background:transparent; color:#b1b2b1; padding:10px; cursor:pointer; }
+  .layer-tabs [aria-pressed="true"] { border-color:#f1bc69; color:#f1bc69; }
+  .net-item { border-color:#3e434a; border-radius:5px; box-shadow:none; }
+  .net-item.is-selected { border-color:#d0a361; }
+  .net-item .net-badge { cursor:pointer; }
+  .drawing-area { display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-width:0; min-height:0; }
+  .drawing-header,.drawing-status { display:flex; align-items:center; gap:10px; padding:8px 12px; background:#24272e; font-size:12px; }
+  #drawingLength,#stationReadout { color:#cac7bf; }
+  .drawing-status { justify-content:space-between; flex-wrap:wrap; border-top:1px solid #3e434a; min-height:46px; }
+  .zoom-toolbar { position:static; background:none; border:0; box-shadow:none; backdrop-filter:none; padding:0; gap:4px; }
+  .zoom-val { text-shadow:none; min-width:40px; }
+  .viewport { padding:14px; min-height:0; height:auto; background-color:#30343a; background-image:linear-gradient(#fff1 1px,transparent 1px),linear-gradient(90deg,#fff1 1px,transparent 1px); background-size:24px 24px; }
+  #sheetSlot { position:relative; margin:0 auto; overflow:clip; }
+  #sheetSlot.exporting-sheet { overflow:visible; }
+  .sheet-wrapper { position:absolute; left:0; top:0; transition:none; }
+  .sheet { box-shadow:0 8px 25px #0007; }
+  .modal-box { background:#24272e; box-shadow:0 12px 30px #0008; }
+  .modal-box::backdrop { background:#111a; }
+  #addNetDialog { max-width:calc(100vw - 24px); }
+  #addNetDialog .modal-buttons button { flex:1; }
+  .net-dialog-hint,.net-dialog-status { font-size:12px; color:var(--text-muted); margin:4px 0 0; }
+  .net-dialog-status { min-height:1.5em; }
+  .net-dialog-status.has-error { color:#ff9eaa; }
+  #addNetDialog [aria-invalid="true"] { border-color:#ff9eaa; }
+  :focus-visible { outline:2px solid #f1bc69; outline-offset:2px; }
+  @media screen {
+    body { display:grid; grid-template-columns:clamp(225px,19vw,286px) minmax(0,1fr) clamp(220px,19vw,285px); grid-template-rows:auto auto minmax(0,1fr); height:100dvh; }
+    .project-bar,.profile-bar { grid-column:1/-1; }
+  }
+  @media screen and (max-width:950px) {
+    body { height:auto; min-height:100dvh; overflow:auto; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto auto minmax(400px,65vh) auto; }
+    .drawing-area { grid-row:3; grid-column:1/-1; }
+    .sidebar { grid-row:4; height:auto; }
+    .sidebar-body { overflow:visible; }
+  }
+  @media screen and (max-width:520px) {
+    body { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(380px,65vh) auto auto; }
+    .project-bar { align-items:flex-start; flex-wrap:wrap; }
+    .project-actions { flex-wrap:wrap; }
+    .sidebar.right-sidebar { grid-row:5; }
+  }
+  @media print {
+    body,.drawing-area { display:block !important; height:auto !important; overflow:visible !important; }
+    .project-bar,.profile-bar,.drawing-header,.drawing-status,.editor-overlay,#addNetDialog { display:none !important; }
+    #sheetSlot { width:auto !important; height:auto !important; margin:0 !important; overflow:visible !important; }
+    .sheet-wrapper { position:static !important; }
+    body.print-all-mode .drawing-area { display:none !important; }
+  }
 </style>
 </head>
 <body>
@@ -611,41 +696,64 @@
   </form>
 </dialog>
 
-<div class="modal-overlay" id="singleNetModal">
-  <div class="modal-box">
-    <h3>Добавить коммуникацию</h3>
+<dialog id="addNetDialog" class="modal-box" aria-labelledby="addNetTitle" style="color:inherit">
+  <form id="addNetForm" novalidate>
+    <h3 id="addNetTitle">Добавить сеть</h3>
     <div class="form-group">
-      <label>Тип коммуникации</label>
-      <select id="modalNetType">
-        <option value="power">Электрокабель</option>
-        <option value="gas">Газопровод</option>
-        <option value="water">Водопровод</option>
-        <option value="sewer">Канализация</option>
-        <option value="heat">Теплосеть</option>
-        <option value="comm">Кабель связи</option>
-      </select>
+      <label for="addNetType">Тип коммуникации</label>
+      <select id="addNetType"></select>
     </div>
-    <div class="form-group">
-      <label>Расстояние до сети (ПК, метры)</label>
-      <input type="text" id="modalNetDist" placeholder="например, 15.5">
+    <div class="form-row">
+      <div class="form-group">
+        <label for="addNetStation">ПК, м</label>
+        <input id="addNetStation" type="text" inputmode="decimal" autocomplete="off" required aria-describedby="addNetRange addNetStatus">
+      </div>
+      <div class="form-group">
+        <label for="addNetDepth">Глубина, м</label>
+        <input id="addNetDepth" type="text" inputmode="decimal" autocomplete="off" required aria-describedby="addNetStatus">
+      </div>
     </div>
+    <p id="addNetRange" class="net-dialog-hint"></p>
+    <p id="addNetStatus" class="net-dialog-status" role="status"></p>
     <div class="modal-buttons">
-      <button class="btn-primary" style="flex:1; font-size:12px; padding:10px;" onclick="confirmSingleNet()">Добавить</button>
-      <button class="btn-secondary" style="flex:1; font-size:12px; padding:10px;" onclick="closeSingleNetModal()">Отмена</button>
+      <button type="submit" class="btn-primary">Добавить</button>
+      <button type="button" class="btn-secondary" onclick="closeAddNet()">Закрыть</button>
     </div>
-  </div>
+  </form>
+</dialog>
+
+<header class="project-bar">
+  <div class="brand"><svg width="35" height="35" viewBox="0 0 35 35" aria-hidden="true"><rect x=".5" y=".5" width="34" height="34" rx="8" fill="#262b31" stroke="#424650"/><path d="M6 12h23M6 16c5 0 5 10 11.5 10S24 16 29 16" fill="none" stroke="#f1bc69" stroke-width="1.8"/></svg><strong>Профили ГНБ</strong></div>
+  <div class="project-actions">
+    <div class="project-files">
+      <button class="btn-secondary" onclick="saveProject()">Сохранить</button>
+      <button class="btn-secondary" onclick="document.getElementById('fileInput').click()">Открыть</button>
+      <input type="file" id="fileInput" accept=".json" style="display: none;" onchange="loadProject(event)">
+    </div>
+
+    <button class="btn-secondary" onclick="addDesignExample()">Пример</button>
+    <details class="action-menu" id="exportMenu">
+      <summary>Экспорт</summary>
+      <div class="menu-items">    <button class="btn-primary" onclick="printPureSheet()">Текущий лист в PDF</button>
+    <button class="btn-primary" onclick="printAllSheets()">Все листы в PDF</button>
+    <button class="btn-success" id="btnCopy" onclick="copyToClipboard()">Копировать чертёж</button>
+    
 </div>
+    </details>
+  </div>
+</header>
+<nav class="profile-bar" aria-label="Листы проекта">  <div class="tabs-container" id="tabsContainer"></div>
+
+</nav>
 
 <!-- ЛЕВАЯ ПАНЕЛЬ -->
 <div class="sidebar left-sidebar">
   <div class="sidebar-header" style="border-bottom: none;">
-    <h2>⚡ ГНБ / КабельПро PRO</h2>
+    <h2>Параметры профиля</h2>
   </div>
   
-  <div class="tabs-container" id="tabsContainer"></div>
-
   <div class="sidebar-body">
-    <div class="section-title">Геометрия скважины</div>
+    <details class="inspector-section" open><summary>Геометрия</summary>
     <div class="form-row">
       <div class="form-group">
         <label>Номер / Тип</label>
@@ -662,14 +770,14 @@
       </div>
     </div>
 
-    <button id="splitButton" class="btn-secondary" onclick="openSplit()">Разделить прокол</button>
-    <button id="mergeButton" class="btn-secondary" onclick="openMerge()">Объединить прокол</button>
+    <div class="profile-tools"><button id="splitButton" class="btn-secondary" onclick="openSplit()">Разделить прокол</button>
+    <button id="mergeButton" class="btn-secondary" onclick="openMerge()">Объединить прокол</button></div></details>
 
-    <div class="section-title">Отметки рельефа (ПК, Z)</div>
+    <details open class="inspector-section"><summary>Рельеф · ПК и Z</summary>
     <div id="terrainContainer"></div>
-    <button class="btn-add-net" style="margin-bottom:12px;" onclick="addTerrainPoint()">+ Добавить точку рельефа</button>
+    <button class="btn-add-net" style="margin-bottom:12px;" onclick="addTerrainPoint()">+ Добавить точку рельефа</button></details>
 
-    <div class="section-title">Уровни и приямки</div>
+    <details class="inspector-section" open><summary>Уровни и приямки</summary>
     <div class="form-row">
       <div class="form-group">
         <label>Вход (Глуб. от земли)</label>
@@ -720,32 +828,33 @@
         Авто-смещение при нарушении (0.5м)
       </label>
     </div>
+    </details>
   </div>
   
   <div class="sidebar-footer">
     <div class="export-group" style="margin-bottom: 6px;">
-      <button class="btn-danger" style="flex:1;" onclick="resetData()">🗑 Очистить</button>
-      <button class="btn-danger" style="flex:1;" onclick="resetAllData()">🚨 Удалить все</button>
+      <button class="btn-danger" style="flex:1;" onclick="resetData()">Очистить лист</button>
+      <button class="btn-danger" style="flex:1;" onclick="resetAllData()">Удалить все</button>
     </div>
 
-    <button class="btn-primary" onclick="printPureSheet()">🖨️ Сохранить в PDF текущий</button>
-    <button class="btn-primary" onclick="printAllSheets()">🖨️ Сохранить все в PDF</button>
-    <button class="btn-success" id="btnCopy" onclick="copyToClipboard()">📋 Копировать картинку</button>
-    
     <div class="export-group" style="margin-top: 6px;">
       <button class="btn-secondary" onclick="autoSetDepth5m(); triggerUpdate();">Сброс горизонта</button>
       <button class="btn-secondary" onclick="autoOptimizeDepth()">Углубить под сети</button>
-    </div>
-    <div class="export-group" style="margin-top: 2px;">
-      <button class="btn-secondary" onclick="saveProject()">💾 Сохранить проект</button>
-      <button class="btn-secondary" onclick="document.getElementById('fileInput').click()">📂 Загрузить</button>
-      <input type="file" id="fileInput" accept=".json" style="display: none;" onchange="loadProject(event)">
     </div>
   </div>
 </div>
 
 <!-- ЦЕНТРАЛЬНАЯ ПАНЕЛЬ (ЧЕРТЕЖ) -->
-<div class="viewport" id="viewportArea">
+<main class="drawing-area">
+  <div class="drawing-header">
+    <strong id="drawingTitle"></strong>
+    <span id="drawingLength"></span>
+  </div>
+  <div class="viewport" id="viewportArea">
+    <div id="sheetSlot"><div class="sheet-wrapper" id="sheetWrapper"></div></div>
+  </div>
+  <div class="drawing-status">
+    <div id="stationReadout">Наведите курсор на профиль</div>
   <div class="zoom-toolbar">
     <button class="btn-zoom" onclick="zoomIn()">+</button>
     <button class="btn-zoom" onclick="zoomOut()">−</button>
@@ -753,16 +862,21 @@
     <button class="btn-zoom" onclick="resetZoom(1.0)">100%</button>
     <button class="btn-zoom" onclick="fitToScreen()">По размеру</button>
   </div>
-  <div class="sheet-wrapper" id="sheetWrapper"></div>
-</div>
+  </div>
+</main>
 
 <!-- ПРАВАЯ ПАНЕЛЬ -->
 <div class="sidebar right-sidebar">
   <div class="sidebar-header">
-    <h2>🛠 Покрытия и Сети</h2>
+    <h2>Объекты трассы</h2>
   </div>
 
+  <div class="layer-tabs" aria-label="Объекты трассы">
+    <button id="netViewButton" aria-pressed="true" onclick="showObjects('nets')">Сети</button>
+    <button id="surfaceViewButton" aria-pressed="false" onclick="showObjects('surface')">Покрытия</button>
+  </div>
   <div class="sidebar-body">
+    <section id="surfaceView" hidden>
     <div class="section-title">Зоны асфальта (Гориз.)</div>
     <div id="asphaltsContainer"></div>
     <button class="btn-add-net" style="margin-bottom:12px;" onclick="addAsphalt()">+ Добавить участок асфальта</button>
@@ -781,14 +895,16 @@
 
     <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.4;">*Зеленые зоны (газон) строятся автоматически там, где нет твердых покрытий и ж/д путей.</div>
 
+    </section>
+    <section id="netView">
     <div class="section-title">
       <span>Пересекаемые сети</span>
       <span id="netsCountBadge" style="color: var(--accent-cyan); font-size: 11px; text-shadow: 0 0 8px rgba(0,229,255,0.5);">0 сетей</span>
     </div>
     <div id="netsContainer"></div>
     
-    <button class="btn-add-net" onclick="addNetPrompt()">+ Мастер добавления сетей</button>
-    <button class="btn-add-net" style="margin-top: 8px;" onclick="openSingleNetModal()">+ Добавить одну сеть</button>
+    <button class="btn-add-net" onclick="openAddNet()">+ Добавить сеть</button>
+    </section>
   </div>
 </div>
 
@@ -896,7 +1012,6 @@ function copyToClipboard() {
     try {
         const wrapper = document.getElementById('sheetWrapper');
         const savedZoom = wrapper.style.transform;
-        wrapper.style.transform = 'none';
 
         const makeImagePromise = async () => {
             if (typeof html2canvas === 'undefined') {
@@ -910,8 +1025,16 @@ function copyToClipboard() {
             }
             
             const sheet = document.querySelector('.sheet');
-            const canvas = await html2canvas(sheet, { scale: 1.5, backgroundColor: '#ffffff', useCORS: true });
-            wrapper.style.transform = savedZoom;
+            const slot = document.getElementById('sheetSlot');
+            slot.classList.add('exporting-sheet');
+            wrapper.style.transform = 'none';
+            let canvas;
+            try {
+                canvas = await html2canvas(sheet, { scale: 1.5, backgroundColor: '#ffffff', useCORS: true, ignoreElements: el => el.classList.contains('editor-overlay') });
+            } finally {
+                wrapper.style.transform = savedZoom;
+                slot.classList.remove('exporting-sheet');
+            }
             
             return new Promise((resolve) => {
                 canvas.toBlob(blob => resolve(blob), 'image/png');
@@ -1284,6 +1407,7 @@ function renderTabs() {
 }
 
 function switchTab(idx) {
+  selectedNet = -1;
   activeProfileIdx = idx;
   state = profiles[activeProfileIdx];
   if(!state.terrain || state.terrain.length === 0) state.terrain = [ {x:0, z:100.0}, {x:state.length, z:100.0} ];
@@ -1752,11 +1876,11 @@ function renderNetsList() {
   let renderNets = state.nets.map((n, i) => Object.assign({}, n, { _origIdx: i }));
   renderNets.sort((a,b) => a.dist - b.dist);
   renderNets.forEach((net) => {
-    const div = document.createElement('div'); div.className = 'net-item';
+    const div = document.createElement('div'); div.className = 'net-item'; div.dataset.net = net._origIdx;
     const netConf = NET_TYPES[net.type] || NET_TYPES.gas;
     div.innerHTML = `
       <div class="net-item-header">
-        <span class="net-badge ${netConf.badge}">${netConf.label}</span>
+        <button type="button" class="net-badge ${netConf.badge}" onclick="selectNet(${net._origIdx})">${netConf.label}</button>
         <button class="btn-remove-net" onclick="removeNet(${net._origIdx})">✕</button>
       </div>
       <div class="form-row">
@@ -1770,41 +1894,82 @@ function renderNetsList() {
 function updateNetName(i, val) { state.nets[i].name = val; triggerUpdate(); }
 function updateNetDist(i, val) { state.nets[i].dist = parseFloat(val) || 0; triggerUpdate(); }
 function updateNetDepth(i, val) { state.nets[i].depth = parseFloat(val) || 0.7; triggerUpdate(); }
-function removeNet(i) { state.nets.splice(i, 1); renderNetsList(); triggerUpdate(); }
+function removeNet(i) { selectedNet = -1; state.nets.splice(i, 1); renderNetsList(); triggerUpdate(); }
 
-function addNetPrompt() {
-  const wizardSteps = [
-    { id: 'power', defaultName: 'Электрокабель', defaultDepth: 0.7 }, { id: 'gas', defaultName: 'Газопровод', defaultDepth: 2.0 },
-    { id: 'water', defaultName: 'Водопровод', defaultDepth: 2.0 }, { id: 'sewer', defaultName: 'Канализация', defaultDepth: 2.0 },
-    { id: 'heat', defaultName: 'Теплотрасса', defaultDepth: 2.0 }, { id: 'comm', defaultName: 'Кабель связи', defaultDepth: 0.7 }
-  ];
-  let addedAny = false;
-  for (let step of wizardSteps) {
-    let countInput = prompt(`ШАГ: ${step.defaultName}\nСколько пересечений на трассе? (0 чтобы пропустить)`, "0");
-    if (countInput === null) break; 
-    let count = parseInt(countInput) || 0;
-    for (let j = 0; j < count; j++) {
-       let distInput = prompt(`📍 Пикет (ПК) для "${step.defaultName}" (${j + 1}/${count}):`, "");
-       if (distInput !== null && distInput.trim() !== "") {
-           state.nets.push({ type: step.id, name: step.defaultName, dist: parseFloat(distInput.replace(',', '.')) || 0, depth: step.defaultDepth });
-           addedAny = true;
-       }
-    }
+const addNetDialog = document.getElementById('addNetDialog');
+const addNetType = document.getElementById('addNetType');
+const addNetStation = document.getElementById('addNetStation');
+const addNetDepth = document.getElementById('addNetDepth');
+const addNetRange = document.getElementById('addNetRange');
+const addNetStatus = document.getElementById('addNetStatus');
+
+for (const [type, config] of Object.entries(NET_TYPES)) {
+  addNetType.add(new Option(config.label, type));
+}
+setDefaultNetDepth();
+addNetType.addEventListener('change', () => {
+  setDefaultNetDepth();
+  clearNetFeedback();
+});
+
+function setDefaultNetDepth() {
+  addNetDepth.value = String(NET_TYPES[addNetType.value].defaultDepth).replace('.', ',');
+}
+
+function clearNetFeedback() {
+  addNetStatus.textContent = '';
+  addNetStatus.classList.remove('has-error');
+  addNetStation.removeAttribute('aria-invalid');
+  addNetDepth.removeAttribute('aria-invalid');
+}
+
+function openAddNet() {
+  addNetStation.value = '';
+  addNetRange.textContent = `ПК от 0 до ${String(state.length).replace('.', ',')} м`;
+  clearNetFeedback();
+  addNetDialog.showModal();
+  addNetStation.focus();
+}
+
+function closeAddNet() {
+  addNetDialog.close();
+}
+
+function parseNetDecimal(input) {
+  const value = input.value.trim().replace(',', '.');
+  return /^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(value) ? Number(value) : NaN;
+}
+
+function showNetInputError(field, message) {
+  addNetStatus.textContent = message;
+  addNetStatus.classList.add('has-error');
+  field.setAttribute('aria-invalid', 'true');
+  field.focus();
+}
+
+document.getElementById('addNetForm').addEventListener('submit', event => {
+  event.preventDefault();
+  clearNetFeedback();
+  const dist = parseNetDecimal(addNetStation);
+  if (!Number.isFinite(dist) || dist > state.length) {
+    showNetInputError(addNetStation, 'Введите ПК в пределах профиля.');
+    return;
   }
-  if (addedAny) { renderNetsList(); triggerUpdate(); }
-}
+  const depth = parseNetDecimal(addNetDepth);
+  if (!Number.isFinite(depth)) {
+    showNetInputError(addNetDepth, 'Введите глубину в метрах.');
+    return;
+  }
 
-function openSingleNetModal() { document.getElementById('singleNetModal').style.display = 'flex'; document.getElementById('modalNetDist').value = ''; document.getElementById('modalNetDist').focus(); }
-function closeSingleNetModal() { document.getElementById('singleNetModal').style.display = 'none'; }
-function confirmSingleNet() {
-  const type = document.getElementById('modalNetType').value;
-  const dist = parseFloat(document.getElementById('modalNetDist').value.replace(',', '.')) || 0;
-  const conf = NET_TYPES[type];
-  state.nets.push({ type: type, name: conf.label, dist: dist, depth: conf.defaultDepth });
-  document.getElementById('modalNetDist').value = ''; document.getElementById('modalNetDist').focus();
-  renderNetsList(); triggerUpdate();
-}
-document.getElementById('modalNetDist').addEventListener('keypress', function(e) { if (e.key === 'Enter') confirmSingleNet(); });
+  const type = addNetType.value;
+  const name = NET_TYPES[type].label;
+  state.nets.push({type, name, dist, depth});
+  renderNetsList();
+  triggerUpdate();
+  addNetStatus.textContent = `Добавлено: ${name} на ПК ${String(dist).replace('.', ',')} м.`;
+  addNetStation.value = '';
+  addNetStation.focus();
+});
 
 function autoOptimizeDepth() {
   if (state.isGNP) { alert("В режиме ГНП авто-углубление недоступно (трасса прямая). Измените глубину входа и выхода вручную."); return; }
@@ -1817,14 +1982,24 @@ function autoOptimizeDepth() {
 }
 
 let currentZoom = 0.85;
-function applyZoom() { document.getElementById('sheetWrapper').style.transform = `scale(${currentZoom})`; document.getElementById('zoomValLabel').textContent = Math.round(currentZoom * 100) + '%'; }
+const drawingWidth = 1587;
+const drawingHeight = 1122;
+function applyZoom() {
+  const slot = document.getElementById('sheetSlot');
+  slot.style.width = drawingWidth * currentZoom + 'px';
+  slot.style.height = drawingHeight * currentZoom + 'px';
+  document.getElementById('sheetWrapper').style.transform = `scale(${currentZoom})`;
+  document.getElementById('zoomValLabel').textContent = Math.round(currentZoom * 100) + '%';
+}
 function zoomIn() { currentZoom = Math.min(2.5, currentZoom + 0.1); applyZoom(); }
-function zoomOut() { currentZoom = Math.max(0.3, currentZoom - 0.1); applyZoom(); }
+function zoomOut() { currentZoom = Math.max(0.12, currentZoom - 0.1); applyZoom(); }
 function resetZoom(val = 1.0) { currentZoom = val; applyZoom(); }
 function fitToScreen() {
   const vp = document.getElementById('viewportArea');
-  const ratioW = (vp.clientWidth - 48) / 1587; const ratioH = (vp.clientHeight - 48) / 1122;
-  currentZoom = Math.max(0.3, Math.min(1.5, +(Math.min(ratioW, ratioH)).toFixed(2)));
+  const ratioW = (vp.clientWidth - 30) / drawingWidth;
+  const ratioH = (vp.clientHeight - 30) / drawingHeight;
+  currentZoom = Math.max(0.12, Math.min(1.5, Math.floor(Math.min(ratioW, ratioH) * 100) / 100));
+  vp.scrollTo(0, 0);
   applyZoom();
 }
 document.getElementById('viewportArea').addEventListener('wheel', function(e) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); if (e.deltaY < 0) zoomIn(); else zoomOut(); } }, { passive: false });
@@ -1857,8 +2032,8 @@ function getProfileHtml(s, isMultiPrint) {
   const toSvgX = (dist) => leftX + (dist * scaleX);
   const startY = 150; const toSvgY = (absElev) => startY + (maxZ - absElev) * scaleY;
   
-  window.currentSvgTransform = { leftX: leftX, scaleX: scaleX, startY: startY, scaleY: scaleY, maxZ: maxZ, L: L, isGNP: s.isGNP };
   let gridBottomY = toSvgY(minZ);
+  if (!isMultiPrint) window.currentSvgTransform = {leftX, scaleX, startY, scaleY, maxZ, L, gridBottomY};
 
   let markup = ''; let gridLines = ''; let gridTextsX = ''; let xPts = [];
   let gridStep = L <= 30 ? 1 : L <= 80 ? 2 : L <= 150 ? 5 : L <= 300 ? 10 : 20;
@@ -2086,6 +2261,8 @@ function getProfileHtml(s, isMultiPrint) {
     <text x="${toSvgX(L) + 25}" y="${toSvgY(zEx) + 4}" font-size="14" fill="#cc00cc" font-weight="bold" text-anchor="start">Выход (Z: ${zEx.toFixed(2)}м)</text>
   `;
   
+  const notesY = Math.max(900, gridBottomY + 200);
+  const calloutMeasure = document.createElement('canvas').getContext('2d');
   let linesMarkup = ''; let textsMarkup = '';
   let drawNets = s.nets.map((net, idx) => Object.assign({}, net, { _origIdx: idx })).sort((a, b) => a.dist - b.dist);
 
@@ -2100,7 +2277,14 @@ function getProfileHtml(s, isMultiPrint) {
     let staggerOffset = (index % 2) * 25; 
     const textEndY = gridBottomY + 38 + staggerOffset; 
     const paramStr = `${netDisplayName(net)}, Δh=${deltaHStr}м${isUnderNorm ? ' (! < 0,5м)' : ''}`;
-    const textFill = isUnderNorm ? '#d32f2f' : conf.color; const textWeight = isUnderNorm ? 'bold' : 'normal';
+    const textFill = isUnderNorm ? '#d32f2f' : conf.color;
+    const textWeight = isUnderNorm ? 'bold' : 'normal';
+    const availableTextLength = Math.floor(notesY - textEndY - 30);
+    calloutMeasure.font = `italic ${textWeight} 14px ISOCPEUR, "GOST 2.304 type A", Arial, sans-serif`;
+    const textFit = calloutMeasure.measureText(paramStr).width > availableTextLength
+      ? ` textLength="${availableTextLength}" lengthAdjust="spacingAndGlyphs"`
+      : '';
+    const calloutText = paramStr.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
     linesMarkup += `
       <g class="draggable-net" data-idx="${net._origIdx}">
@@ -2110,12 +2294,11 @@ function getProfileHtml(s, isMultiPrint) {
       <line x1="${nx}" y1="${toSvgY(zGr)}" x2="${nx}" y2="${ny - 6.5}" stroke="${conf.color}" stroke-width="1.2" stroke-dasharray="2,2" pointer-events="none" />
       <line x1="${nx}" y1="${ny + 6.5}" x2="${nx}" y2="${textEndY}" stroke="${conf.color}" stroke-width="1.2" pointer-events="none" />`;
     textsMarkup += `
-      <text x="${nx + 5}" y="${textEndY}" font-size="14" font-weight="${textWeight}" fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" text-anchor="end" transform="rotate(-90 ${nx + 5} ${textEndY})" pointer-events="none">${paramStr}</text>
-      <text x="${nx + 5}" y="${textEndY}" font-size="14" fill="${textFill}" font-weight="${textWeight}" text-anchor="end" transform="rotate(-90 ${nx + 5} ${textEndY})" pointer-events="none">${paramStr}</text>`;
+      <text x="${nx + 5}" y="${textEndY}" font-size="14" font-weight="${textWeight}" fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" text-anchor="end" transform="rotate(-90 ${nx + 5} ${textEndY})" pointer-events="none"${textFit}>${calloutText}</text>
+      <text x="${nx + 5}" y="${textEndY}" font-size="14" fill="${textFill}" font-weight="${textWeight}" text-anchor="end" transform="rotate(-90 ${nx + 5} ${textEndY})" pointer-events="none"${textFit}>${calloutText}</text>`;
   });
   markup += linesMarkup + textsMarkup; 
 
-  let notesY = Math.max(900, gridBottomY + 200);
   markup += `
     <g font-size="15" fill="#333">
       <text x="10" y="${notesY}" font-weight="bold">Примечания:</text>
@@ -2149,15 +2332,15 @@ function getProfileHtml(s, isMultiPrint) {
       legendItems.push({ svg: `<circle cx="15" cy="0" r="5" fill="${conf.color}" stroke="${conf.color}" stroke-width="1.2" />`, text: conf.label });
   });
 
-  let legendX = 450; let legendItemHeight = 24;
-  let legendTotalHeight = 24 + legendItems.length * legendItemHeight;
-  let legendY = notesY;
-  if (legendY + legendTotalHeight > 1080) legendY = 1080 - legendTotalHeight;
-
-  let legendMarkup = `<g transform="translate(${legendX}, ${legendY})"><text x="0" y="0" font-size="15" font-weight="bold" fill="#333">Условные обозначения:</text>`;
+  const legendX = 530;
+  const legendItemHeight = 24;
+  const legendColumnWidth = 315;
+  const legendRows = Math.max(1, Math.floor((1080 - notesY) / legendItemHeight));
+  let legendMarkup = `<g transform="translate(${legendX}, ${notesY})"><text x="0" y="0" font-size="15" font-weight="bold" fill="#333">Условные обозначения:</text>`;
   legendItems.forEach((item, index) => {
-      let yOff = 24 + index * legendItemHeight;
-      legendMarkup += `<g transform="translate(0, ${yOff})"><g transform="translate(0, -4)">${item.svg}</g><text x="35" y="1" font-size="14" fill="#333">${item.text}</text></g>`;
+      const column = Math.floor(index / legendRows);
+      const row = index % legendRows;
+      legendMarkup += `<g transform="translate(${column * legendColumnWidth}, ${(row + 1) * legendItemHeight})"><g transform="translate(0, -4)">${item.svg}</g><text x="35" y="1" font-size="14" fill="#333">${item.text}</text></g>`;
   });
   legendMarkup += `</g>`;
   markup += legendMarkup;
@@ -2183,7 +2366,117 @@ function getProfileHtml(s, isMultiPrint) {
   `;
 }
 
-function renderSvg() { document.getElementById('sheetWrapper').innerHTML = getProfileHtml(state, false); }
+const sheetWrapper = document.getElementById('sheetWrapper');
+const stationReadout = document.getElementById('stationReadout');
+const stationFormat = new Intl.NumberFormat('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2});
+let selectedNet = -1;
+let cursorLine;
+let netMarker;
+let readGround;
+
+function showObjects(view) {
+  const isNets = view === 'nets';
+  document.getElementById('netView').hidden = !isNets;
+  document.getElementById('surfaceView').hidden = isNets;
+  document.getElementById('netViewButton').setAttribute('aria-pressed', isNets);
+  document.getElementById('surfaceViewButton').setAttribute('aria-pressed', !isNets);
+}
+
+function drawEditorOverlay() {
+  const tr = window.currentSvgTransform;
+  const svg = sheetWrapper.querySelector('svg');
+  svg.insertAdjacentHTML('beforeend', `<g class="editor-overlay" pointer-events="none">
+    <line data-station visibility="hidden" y1="${tr.startY}" y2="${tr.gridBottomY}" stroke="#815216" stroke-width="2" stroke-dasharray="7 5"/>
+    <circle data-marker visibility="hidden" r="13" fill="none" stroke="#9e651f" stroke-width="3"/>
+  </g>`);
+  cursorLine = svg.querySelector('[data-station]');
+  netMarker = svg.querySelector('[data-marker]');
+  readGround = getTerrainInterpolator(state);
+  updateNetSelection();
+  hideStation();
+}
+
+function hideStation() {
+  cursorLine?.setAttribute('visibility', 'hidden');
+  stationReadout.textContent = 'Наведите курсор на профиль';
+}
+
+function selectNet(index, reveal = false) {
+  selectedNet = index;
+  showObjects('nets');
+  updateNetSelection();
+  if (reveal) document.querySelector('.net-item.is-selected')?.scrollIntoView({block:'nearest'});
+}
+
+function updateNetSelection() {
+  document.querySelectorAll('.net-item[data-net]').forEach(row =>
+    row.classList.toggle('is-selected', Number(row.dataset.net) === selectedNet));
+  const tr = window.currentSvgTransform;
+  const net = state.nets[selectedNet];
+  if (!netMarker || !tr || !net) {
+    netMarker?.setAttribute('visibility', 'hidden');
+    return;
+  }
+  netMarker.setAttribute('cx', tr.leftX + net.dist * tr.scaleX);
+  netMarker.setAttribute('cy', tr.startY + (tr.maxZ - readGround(net.dist) + net.depth) * tr.scaleY);
+  netMarker.setAttribute('visibility', 'visible');
+}
+
+sheetWrapper.addEventListener('pointermove', event => {
+  const svg = sheetWrapper.querySelector('svg');
+  const matrix = svg?.getScreenCTM();
+  if (!matrix || !cursorLine || isDraggingNet) return;
+  const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+  const tr = window.currentSvgTransform;
+  const x = (point.x - tr.leftX) / tr.scaleX;
+  if (x < 0 || x > tr.L || point.y < tr.startY || point.y > tr.gridBottomY) {
+    hideStation();
+    return;
+  }
+  const ground = readGround(x);
+  const pipe = getTruePipeDepth(x, state.depthHall, state.entryDepth, state.exitDepth,
+    tr.L, state.radius, readGround, state.isGNP, state.angleEntry, state.angleExit);
+  cursorLine.setAttribute('x1', point.x);
+  cursorLine.setAttribute('x2', point.x);
+  cursorLine.setAttribute('visibility', 'visible');
+  stationReadout.textContent = `ПК ${stationFormat.format(x)} м · Земля ${stationFormat.format(ground)} м · Труба ${stationFormat.format(pipe)} м`;
+});
+sheetWrapper.addEventListener('pointerleave', hideStation);
+sheetWrapper.addEventListener('click', event => {
+  const net = event.target.closest('.draggable-net');
+  if (net) selectNet(Number(net.dataset.idx), true);
+});
+
+function addDesignExample() {
+  const number = getNextNumber(false);
+  const sample = getDefaultProfile(false, number);
+  Object.assign(sample, {
+    length:100,
+    terrain:[{x:0,z:100.2},{x:22,z:100.9},{x:52,z:100.3},{x:70,z:99.6},{x:100,z:100.6}],
+    asphalts:[{start:22,end:38}], gravels:[{start:72,end:83}], trees:[{start:44,end:54}],
+    nets:[
+      {type:'power',name:'Электрокабель',dist:16,depth:0.9},
+      {type:'power',name:'Электрокабель',dist:29,depth:1.2},
+      {type:'power',name:'Электрокабель',dist:48,depth:0.8},
+      {type:'water',name:'Водопровод',dist:72,depth:1.6},
+      {type:'comm',name:'Кабель связи',dist:86,depth:0.7}
+    ]
+  });
+  sample.depthHall = Number(defaultHall(sample).toFixed(2));
+  const parts = splitProfile(sample,[60,40]);
+  profiles.push(sample,...parts);
+  sortProfiles();
+  switchTab(profiles.indexOf(sample));
+  showObjects('nets');
+  fitToScreen();
+}
+
+function renderSvg() {
+  sheetWrapper.innerHTML = getProfileHtml(state, false);
+  document.getElementById('drawingTitle').textContent = (state.isGNP ? 'ГНП' : 'ГНБ') + ' №' + state.hddNumber;
+  document.getElementById('drawingLength').textContent = state.length + ' м · А3';
+  drawEditorOverlay();
+}
 
 function printPureSheet() {
   const savedZoom = currentZoom; document.getElementById('sheetWrapper').style.transform = 'none';
