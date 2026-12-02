@@ -1906,7 +1906,7 @@ function getProfileHtml(s, isMultiPrint) {
     <div class="sheet ${isMultiPrint ? 'print-page' : ''}">
       <div class="frame">
         <div class="title-block">ПРОДОЛЬНЫЙ ПРОФИЛЬ ЗАКРЫТОГО ПЕРЕХОДА МЕТОДОМ ${s.isGNP ? 'ГНП' : 'ГНБ'} №${s.hddNumber}
-          <div class="subtitle">Масштаб: вертикальный 1:50, горизонтальный - адаптивный | Длина перехода L = ${L.toFixed(1)} м, количество пересечений - <strong>${s.nets.length}</strong></div>
+          <div class="subtitle">Длина перехода L = ${L.toFixed(1)} м, количество пересечений - <strong>${s.nets.length}</strong></div>
         </div>
         <div class="svg-container">
           <svg viewBox="0 0 1560 1100">
