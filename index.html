@@ -643,6 +643,11 @@
   .net-dialog-hint,.net-dialog-status { font-size:12px; color:var(--text-muted); margin:4px 0 0; }
   .net-dialog-status { min-height:1.5em; }
   .net-dialog-status.has-error { color:#ff9eaa; }
+  .angle-mode-label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .angle-mode-label input { width:auto; margin:0; }
+  #angleStatus[data-error="true"], #depthStatus[data-error="true"] { color:#ff9eaa; }
+  #depthStatus:empty { display:none; }
+  #angleStatus:empty { display:none; }
   #addNetDialog [aria-invalid="true"] { border-color:#ff9eaa; }
   :focus-visible { outline:2px solid #f1bc69; outline-offset:2px; }
   @media screen {
@@ -842,11 +847,29 @@
     <div class="form-row" style="margin-top: 8px;">
       <div class="form-group">
         <label>Угол входа (°)</label>
-        <input type="number" id="inpAngleEntry" value="24" step="1" min="1" max="45" onchange="triggerUpdate()">
+        <input type="number" id="inpAngleEntry" value="20" step="0.1" min="1" max="45" onchange="triggerUpdate()">
       </div>
       <div class="form-group">
         <label>Угол выхода (°)</label>
-        <input type="number" id="inpAngleExit" value="24" step="1" min="1" max="45" onchange="triggerUpdate()">
+        <input type="number" id="inpAngleExit" value="20" step="0.1" min="1" max="45" onchange="triggerUpdate()">
+      </div>
+    </div>
+
+    <div class="form-group" id="autoAngleControls">
+      <label class="angle-mode-label">
+        <input type="checkbox" id="chkAutoAngles" checked onchange="triggerUpdate()" aria-describedby="angleStatus">
+        Автоподбор углов
+      </label>
+      <p class="net-dialog-hint" id="angleStatus" role="status"></p>
+      <label class="angle-mode-label">
+        <input type="checkbox" id="chkAutoDepth" onchange="triggerUpdate()" checked aria-describedby="depthStatus">
+        Автоподбор глубины
+      </label>
+      <div id="depthTools">
+        <label for="inpMaxHall">Предельная отметка прогона Z, м</label>
+        <input type="number" id="inpMaxHall" step="0.01" onchange="triggerUpdate()" aria-describedby="maxHallHint">
+        <p class="net-dialog-hint" id="maxHallHint">Необязательное ограничение. Если поле пустое, подбор ограничен геометрией профиля.</p>
+        <p class="net-dialog-hint" id="depthStatus" role="status"></p>
       </div>
     </div>
 
@@ -994,8 +1017,11 @@ function getDefaultProfile(isGNP = false, numStr = "1") {
     depthHall: 95.00,
     entryDepth: 1.0,
     exitDepth: 1.0,
-    angleEntry: 24,
-    angleExit: 24,
+    angleEntry: 20,
+    angleExit: 20,
+    autoAngles: true,
+    autoDepth: true,
+    maxHall: null,
     radius: 60,
     pitDepthEntry: isGNP ? 1.0 : 2.0,
     pitDepthExit: isGNP ? 1.0 : 2.0,
@@ -1260,121 +1286,221 @@ function getTerrainInterpolator(s) {
 }
 
 /* РАСЧЕТ ГЕОМЕТРИИ СКВАЖИНЫ ПОД УГЛОМ ЛИНИИ "ВХОД — ВЫХОД" (ТОЧНОЕ КАСАНИЕ) */
-function computeSlopedBore(zHall, entryDepth, exitDepth, L, R, getZ, aEntry = 24, aExit = 24) {
-    let zEnt = getZ(0) - entryDepth;
-    let zEx = getZ(L) - exitDepth;
+const boreStraightTolerance = 1e-8;
 
-    let beta = L > 0 ? Math.atan2(zEx - zEnt, L) : 0;
-    let tanBeta = Math.tan(beta);
-
-    let h1 = Math.max(0, zEnt - zHall);
-    let h2 = Math.max(0, zEx - (zHall + L * tanBeta));
-
-    let rad1 = Math.max(1, Math.min(45, aEntry)) * Math.PI / 180;
-    let tan1 = Math.tan(rad1);
-
-    let rad2 = Math.max(1, Math.min(45, aExit)) * Math.PI / 180;
-    let tan2 = Math.tan(rad2);
-
-    // ВХОДНАЯ ДУГА: поворот касательной от угла -rad1 (вниз) до угла +beta (по оси прогона).
-    let L_arc1 = Math.max(0, R * (Math.sin(rad1) + Math.sin(beta)));
-    let dZ_arc1 = R * (Math.cos(beta) - Math.cos(rad1)) + L_arc1 * tanBeta;
-    let slopeDiff1 = Math.max(0.01, tan1 + tanBeta);
-
-    let L1 = 0;
-    if (h1 <= dZ_arc1) {
-        let lo = 0, hi = L_arc1;
-        for (let i = 0; i < 30; i++) {
-            let mid = 0.5 * (lo + hi);
-            let u = mid - R * Math.sin(beta);
-            let val = R * Math.cos(beta) - Math.sqrt(Math.max(0, R * R - u * u)) + mid * tanBeta;
-            if (val < h1) lo = mid; else hi = mid;
-        }
-        L1 = 0.5 * (lo + hi);
-    } else {
-        L1 = L_arc1 + (h1 - dZ_arc1) / slopeDiff1;
-    }
-
-    // ВЫХОДНАЯ ДУГА: поворот касательной от угла +beta (ось прогона) до угла +rad2 (выход вверх).
-    let L_arc2 = Math.max(0, R * (Math.sin(rad2) - Math.sin(beta)));
-    let dZ_arc2 = R * (Math.cos(beta) - Math.cos(rad2)) - L_arc2 * tanBeta;
-    let slopeDiff2 = Math.max(0.01, tan2 - tanBeta);
-
-    let L2 = 0;
-    if (h2 <= dZ_arc2) {
-        let lo = 0, hi = L_arc2;
-        for (let i = 0; i < 30; i++) {
-            let mid = 0.5 * (lo + hi);
-            let u = mid + R * Math.sin(beta);
-            let val = R * Math.cos(beta) - Math.sqrt(Math.max(0, R * R - u * u)) - mid * tanBeta;
-            if (val < h2) lo = mid; else hi = mid;
-        }
-        L2 = 0.5 * (lo + hi);
-    } else {
-        L2 = L_arc2 + (h2 - dZ_arc2) / slopeDiff2;
-    }
-
-    let xStart = L1;
-    let xEnd = L - L2;
-
-    function getZfromDX1(dx) {
-        let x = xStart - dx;
-        let zRef = zHall + x * tanBeta;
-        if (dx <= L_arc1) {
-            let u = dx - R * Math.sin(beta);
-            return zRef + (R * Math.cos(beta) - Math.sqrt(Math.max(0, R * R - u * u)) + dx * tanBeta);
-        } else {
-            return zRef + dZ_arc1 + (dx - L_arc1) * slopeDiff1;
-        }
-    }
-
-    function getZfromDX2(dx) {
-        let x = xEnd + dx;
-        let zRef = zHall + x * tanBeta;
-        if (dx <= L_arc2) {
-            let u = dx + R * Math.sin(beta);
-            return zRef + (R * Math.cos(beta) - Math.sqrt(Math.max(0, R * R - u * u)) - dx * tanBeta);
-        } else {
-            return zRef + dZ_arc2 + (dx - L_arc2) * slopeDiff2;
-        }
-    }
-
-    return {
-        beta: beta,
-        tanBeta: tanBeta,
-        L1: L1,
-        L2: L2,
-        xStart: xStart,
-        xEnd: xEnd,
-        zEndHall: zHall + L * tanBeta,
-        evalZ: function(x) {
-            if (x <= 0) return zEnt;
-            if (x >= L) return zEx;
-            if (xStart > xEnd) {
-                let t = x / L;
-                let z1 = getZfromDX1(L1 * (1 - t));
-                let z2 = getZfromDX2(L2 * t);
-                let w = t * t * (3 - 2 * t);
-                return z1 * (1 - w) + z2 * w;
-            }
-            if (x < xStart) return getZfromDX1(xStart - x);
-            if (x > xEnd) return getZfromDX2(x - xEnd);
-            return zHall + x * tanBeta;
-        }
-    };
+function boreEnd(angle, slope, radius) {
+  const relativeSlope = Math.tan(angle) + slope;
+  const beta = Math.atan(slope);
+  const arc = radius * (Math.sin(angle) + Math.sin(beta));
+  const offset = radius * (Math.cos(beta) - Math.cos(angle)) + arc * slope;
+  return {arc, offset, relativeSlope};
 }
 
-function getTruePipeDepth(x, zHall, entryDepth, exitDepth, L, R, getZ, isGNP, aEntry = 24, aExit = 24) {
-    let zEnt = getZ(0) - entryDepth;
-    let zEx = getZ(L) - exitDepth;
+function computeSlopedBore(zHall, zEntry, zExit, length, radius, entryAngle, exitAngle) {
+  if (![zHall, zEntry, zExit, length, radius, entryAngle, exitAngle].every(Number.isFinite) ||
+      length <= 0 || radius <= 0) {
+    return {error:'Проверьте длину, радиус и отметки входа, выхода и прогона.'};
+  }
+  if (entryAngle < 1 || entryAngle > 45 || exitAngle < 1 || exitAngle > 45) {
+    return {error:'Для построения введите углы от 1° до 45°.'};
+  }
 
-    if (isGNP) {
-        if (x <= 0) return zEnt;
-        if (x >= L) return zEx;
-        return zEnt + (zEx - zEnt) * (x / L);
+  const slope = (zExit - zEntry) / length;
+  const beta = Math.atan(slope);
+  const entry = entryAngle * Math.PI / 180;
+  const exit = exitAngle * Math.PI / 180;
+  if (beta <= -entry || beta >= exit) {
+    return {error:'Уклон прогона несовместим с заданными углами входа и выхода.'};
+  }
+
+  const entrySlope = Math.tan(entry);
+  const exitSlope = Math.tan(exit);
+  const sinBeta = Math.sin(beta);
+  const arcRise = radius * Math.cos(beta);
+  const first = boreEnd(entry, slope, radius);
+  const last = boreEnd(exit, -slope, radius);
+  const offset = zEntry - zHall;
+  const entryStraight = (offset - first.offset) / first.relativeSlope;
+  const exitStraight = (offset - last.offset) / last.relativeSlope;
+  if (entryStraight <= boreStraightTolerance || exitStraight <= boreStraightTolerance) {
+    const limitingEnd = entryStraight <= boreStraightTolerance ? 'входе' : 'выходе';
+    return {error:`На ${limitingEnd} не помещаются прямая и дуга. Уменьшите угол или радиус либо опустите прогон.`};
+  }
+
+  const xStart = entryStraight + first.arc;
+  const xEnd = length - exitStraight - last.arc;
+  if (xStart > xEnd) {
+    const requiredLength = xStart + last.arc + exitStraight;
+    return {error:`Входной и выходной участки занимают ${requiredLength.toFixed(2)} м при длине профиля ${length.toFixed(2)} м.`};
+  }
+
+  const xExitStraight = length - exitStraight;
+  function arcZ(x, tangentX) {
+    const u = x - tangentX + radius * sinBeta;
+    return zHall + slope * tangentX + arcRise - Math.sqrt(Math.max(0, (radius - u) * (radius + u)));
+  }
+
+  return {
+    xStart, xEnd, entryStraight, xExitStraight,
+    evalZ(x) {
+      if (x <= 0) return zEntry;
+      if (x >= length) return zExit;
+      if (x <= entryStraight) return zEntry - entrySlope * x;
+      if (x < xStart) return arcZ(x, xStart);
+      if (x <= xEnd) return zHall + slope * x;
+      if (x < xExitStraight) return arcZ(x, xEnd);
+      return zExit - exitSlope * (length - x);
     }
+  };
+}
 
-    return computeSlopedBore(zHall, entryDepth, exitDepth, L, R, getZ, aEntry, aExit).evalZ(x);
+function getBore(profile, getZ, zHall = profile.depthHall) {
+  const length = profile.length;
+  const zEntry = getZ(0) - profile.entryDepth;
+  const zExit = getZ(length) - profile.exitDepth;
+  if (profile.isGNP) {
+    if (!Number.isFinite(length) || length <= 0) return {error:'Длина профиля должна быть больше нуля.'};
+    return {evalZ: x => zEntry + (zExit - zEntry) * (Math.max(0, Math.min(length, x)) / length)};
+  }
+  return computeSlopedBore(zHall, zEntry, zExit, length, profile.radius,
+    profile.angleEntry ?? 20, profile.angleExit ?? 20);
+}
+
+const boreAngleLimits = {entryMin:7, entryMax:23, exitMin:1, exitMax:45};
+
+function entryAngleInRange(angle) {
+  return angle >= boreAngleLimits.entryMin && angle <= boreAngleLimits.entryMax;
+}
+
+function findBoreAngles(profile, ground, zHall) {
+  const {length, radius, entryDepth, exitDepth, angleEntry, angleExit} = profile;
+  const zEntry = ground(0) - entryDepth;
+  const zExit = ground(length) - exitDepth;
+  if (![zHall, zEntry, zExit, length, radius].every(Number.isFinite) || length <= 0 || radius <= 0) return null;
+  const {entryMin, entryMax, exitMin, exitMax} = boreAngleLimits;
+  const entryTarget = Number.isFinite(angleEntry) ? angleEntry : 20;
+  const exitTarget = Number.isFinite(angleExit) ? angleExit : 20;
+  const current = computeSlopedBore(zHall, zEntry, zExit, length, radius, entryTarget, exitTarget);
+  if (!current.error && entryAngleInRange(entryTarget) && exitTarget >= exitMin && exitTarget <= exitMax) {
+    return {entry:entryTarget, exit:exitTarget};
+  }
+
+  function candidates(min, max, target) {
+    const values = Array.from({length:(max-min)*10+1}, (_, index) => min + index/10);
+    return values.map(angle => ({angle, cost:(angle-target)**2})).sort((a,b) => a.cost-b.cost);
+  }
+
+  const entries = candidates(entryMin, entryMax, entryTarget);
+  const exits = candidates(exitMin, exitMax, exitTarget);
+  let best = null;
+  let bestCost = Infinity;
+  for (const entry of entries) {
+    if (entry.cost >= bestCost) break;
+    for (const exit of exits) {
+      const cost = entry.cost + exit.cost;
+      if (cost >= bestCost) break;
+      const bore = computeSlopedBore(zHall, zEntry, zExit, length, radius, entry.angle, exit.angle);
+      if (bore.error) continue;
+      best = {entry:entry.angle, exit:exit.angle};
+      bestCost = cost;
+      break;
+    }
+  }
+  return best;
+}
+
+const autoNetAxisGap = 0.58;
+
+function profileNetworkElevations(profile, ground) {
+  return profile.nets.filter(net => net.dist >= 0 && net.dist <= profile.length)
+    .map(net => ({x:net.dist, maxPipeZ:ground(net.dist) - net.depth - autoNetAxisGap}));
+}
+
+function boreUnderNetworks(bore, networks) {
+  return !bore.error && networks.every(net => bore.evalZ(net.x) <= net.maxPipeZ + 1e-9);
+}
+
+function findBoreDepth(profile, ground, targetZ, maxZ, networks = []) {
+  const {length, radius, entryDepth, exitDepth, angleEntry, angleExit, autoAngles} = profile;
+  const zEntry = ground(0) - entryDepth;
+  const zExit = ground(length) - exitDepth;
+  if (![targetZ, maxZ, zEntry, zExit, length, radius].every(Number.isFinite) || length <= 0 || radius <= 0) return null;
+  const slope = (zExit - zEntry) / length;
+  if (!Number.isFinite(slope)) return null;
+
+  function ends(min, max, current, localSlope) {
+    const values = autoAngles ? Array.from({length:(max-min)*10+1}, (_, i) => min + i/10) : [current];
+    return values.filter(angle => Number.isFinite(angle) && angle >= 1 && angle <= 45)
+      .map(angle => ({angle, ...boreEnd(angle * Math.PI / 180, localSlope, radius)}))
+      .filter(end => end.relativeSlope > 0 && end.arc > 0);
+  }
+
+  const {entryMin, entryMax, exitMin, exitMax} = boreAngleLimits;
+  const entries = ends(entryMin, entryMax, angleEntry, slope);
+  const exits = ends(exitMin, exitMax, angleExit, -slope);
+  const targetCm = Math.round(targetZ * 100);
+  let best = null;
+  let bestDistance = Infinity;
+  let bestAngleChange = Infinity;
+  for (const entry of entries) {
+    for (const exit of exits) {
+      // Для каждой пары длины прямых линейно зависят от отметки прогона.
+      const minOffset = Math.max(entry.offset + boreStraightTolerance * entry.relativeSlope,
+                                 exit.offset + boreStraightTolerance * exit.relativeSlope);
+      const maxOffset = (length - entry.arc - exit.arc + entry.offset / entry.relativeSlope +
+        exit.offset / exit.relativeSlope) / (1 / entry.relativeSlope + 1 / exit.relativeSlope);
+      const minCm = Math.ceil((zEntry - maxOffset) * 100 - 1e-8);
+      const maxCm = Math.min(Math.floor(maxZ * 100 + 1e-8), Math.ceil((zEntry - minOffset) * 100 - 1e-8) - 1);
+      if (minCm > maxCm) continue;
+      let nearest = Math.min(maxCm, Math.max(minCm, targetCm));
+      const angleChange = (entry.angle - angleEntry)**2 + (exit.angle - angleExit)**2;
+      if (Math.abs(nearest / 100 - targetZ) > bestDistance + 0.011) continue;
+      function at(cm) {
+        return computeSlopedBore(cm / 100, zEntry, zExit, length, radius, entry.angle, exit.angle);
+      }
+      if (networks.length && !boreUnderNetworks(at(nearest), networks)) {
+        // При фиксированных углах опускание оси прогона не поднимает трубу ни в одной точке.
+        let lower = minCm;
+        if (!boreUnderNetworks(at(lower), networks)) lower++;
+        if (lower > maxCm || !boreUnderNetworks(at(lower), networks)) continue;
+        let upper = nearest;
+        while (lower + 1 < upper) {
+          const mid = Math.floor((lower + upper) / 2);
+          if (boreUnderNetworks(at(mid), networks)) lower = mid;
+          else upper = mid;
+        }
+        nearest = lower;
+      }
+      for (const cm of [nearest, nearest + 1, nearest - 1]) {
+        if (cm < minCm || cm > maxCm) continue;
+        const z = cm / 100;
+        if (z > maxZ) continue;
+        const distance = Math.abs(z - targetZ);
+        if (distance > bestDistance + 1e-9 ||
+            (Math.abs(distance - bestDistance) <= 1e-9 && angleChange >= bestAngleChange)) continue;
+        const bore = at(cm);
+        if (!boreUnderNetworks(bore, networks)) continue;
+        best = {z, entry:entry.angle, exit:exit.angle, straight:bore.xEnd - bore.xStart};
+        bestDistance = distance;
+        bestAngleChange = angleChange;
+      }
+    }
+  }
+  return best;
+}
+
+function resolveBoreDepth(profile, ground, targetZ, anglesFit) {
+  const maxZ = profile.maxHall ?? (ground(0) - profile.entryDepth);
+  const networks = profileNetworkElevations(profile, ground);
+  if (anglesFit && targetZ <= maxZ && boreUnderNetworks(getBore(profile, ground, targetZ), networks)) return null;
+  return findBoreDepth(profile, ground, targetZ, maxZ, networks) ?? false;
+}
+
+function describeAutoDepth(adjustment, z) {
+  const format = number => number.toFixed(2).replace('.', ',');
+  const delta = z - adjustment.from;
+  const direction = delta > 0 ? 'поднят' : 'опущен';
+  return `Прогон ${direction} на ${format(Math.abs(delta))} м до Z ${format(z)} м. Зазоры требуют проверки.`;
 }
 
 function snapToSafeDepth(targetZ) {
@@ -1382,19 +1508,12 @@ function snapToSafeDepth(targetZ) {
 
     const L = state.length;
     const R = state.radius;
-    const netClearance = 0.58;
+    const netClearance = autoNetAxisGap;
     const groundClearance = 1.05;
     let getZ = getTerrainInterpolator(state);
-    let aEnt = state.angleEntry !== undefined ? state.angleEntry : 24;
-    let aEx = state.angleExit !== undefined ? state.angleExit : 24;
-
     function isValid(zH) {
-        let zEnt = getZ(0) - state.entryDepth;
-        let zEx = getZ(L) - state.exitDepth;
-        let geom = computeSlopedBore(zH, state.entryDepth, state.exitDepth, L, R, getZ, aEnt, aEx);
-
-        if (zH > zEnt || geom.zEndHall > zEx) return false;
-        if (geom.L1 + geom.L2 > L) return false;
+        const geom = getBore(state, getZ, zH);
+        if (geom.error) return false;
 
         // Проверка приближения к рельефу в средней части трассы (не ближе 1.0 м)
         if (geom.xEnd > geom.xStart) {
@@ -1776,8 +1895,8 @@ function loadProject(event) {
                 if (p.pitDepthEntry === undefined) p.pitDepthEntry = p.pitDepth !== undefined ? p.pitDepth : 2.0;
                 if (p.pitDepthExit === undefined) p.pitDepthExit = p.pitDepth !== undefined ? p.pitDepth : 2.0;
                 if (p.radius === undefined) p.radius = 60; 
-                if (p.angleEntry === undefined) p.angleEntry = 24; 
-                if (p.angleExit === undefined) p.angleExit = 24; 
+                if (p.angleEntry === undefined) p.angleEntry = 20; 
+                if (p.angleExit === undefined) p.angleExit = 20; 
                 if (!p.asphalts) p.asphalts = [];
                 if (!p.gravels) p.gravels = []; 
                 if (!p.trees) p.trees = []; 
@@ -1814,14 +1933,18 @@ function syncInputs() {
   document.getElementById('mergeButton').hidden = !!state.isGNP;
   document.getElementById('mergeButton').disabled = mergeNeighbors().length === 0;
   document.getElementById('chkIsGNP').checked = !!state.isGNP;
+  document.getElementById('chkAutoAngles').checked = state.autoAngles ?? true;
+  document.getElementById('chkAutoDepth').checked = state.autoDepth ?? true;
+  document.getElementById('inpMaxHall').value = state.maxHall ?? '';
+  document.getElementById('autoAngleControls').hidden = !!state.isGNP;
   document.getElementById('inpNumber').value = state.hddNumber;
   document.getElementById('inpLength').value = state.length;
   document.getElementById('inpHall').value = state.depthHall.toFixed(2);
   document.getElementById('inpEntryDepth').value = state.entryDepth;
   document.getElementById('inpExitDepth').value = state.exitDepth;
   document.getElementById('inpRadius').value = state.radius !== undefined ? state.radius : 60;
-  document.getElementById('inpAngleEntry').value = state.angleEntry !== undefined ? state.angleEntry : 24;
-  document.getElementById('inpAngleExit').value = state.angleExit !== undefined ? state.angleExit : 24;
+  document.getElementById('inpAngleEntry').value = state.angleEntry ?? 20;
+  document.getElementById('inpAngleExit').value = state.angleExit ?? 20;
   document.getElementById('inpPitDepthEntry').value = state.pitDepthEntry !== undefined ? state.pitDepthEntry : 2.0;
   document.getElementById('inpPitDepthExit').value = state.pitDepthExit !== undefined ? state.pitDepthExit : 2.0;
 
@@ -1841,25 +1964,95 @@ function syncInputs() {
 function triggerUpdate() {
   let oldNumber = state.hddNumber;
   state.hddNumber = document.getElementById('inpNumber').value || "1";
-  state.length = parseFloat(document.getElementById('inpLength').value) || 60;
-  let userZ = parseFloat(document.getElementById('inpHall').value) || 95.00;
-  state.entryDepth = parseFloat(document.getElementById('inpEntryDepth').value) || 1.0;
-  state.exitDepth = parseFloat(document.getElementById('inpExitDepth').value) || 1.0;
-  state.radius = parseFloat(document.getElementById('inpRadius').value) || 60;
-  state.angleEntry = parseFloat(document.getElementById('inpAngleEntry').value) || 24;
-  state.angleExit = parseFloat(document.getElementById('inpAngleExit').value) || 24;
+  const lengthInput = document.getElementById('inpLength');
+  state.length = lengthInput.value === '' ? 60 : lengthInput.valueAsNumber;
+  const hallInput = document.getElementById('inpHall');
+  const userZ = hallInput.value === '' ? 95.00 : hallInput.valueAsNumber;
+  const entryDepthInput = document.getElementById('inpEntryDepth');
+  state.entryDepth = entryDepthInput.value === '' ? 1.0 : entryDepthInput.valueAsNumber;
+  const exitDepthInput = document.getElementById('inpExitDepth');
+  state.exitDepth = exitDepthInput.value === '' ? 1.0 : exitDepthInput.valueAsNumber;
+  const radiusInput = document.getElementById('inpRadius');
+  state.radius = radiusInput.value === '' ? 60 : radiusInput.valueAsNumber;
+  const angleEntryInput = document.getElementById('inpAngleEntry');
+  state.angleEntry = angleEntryInput.value === '' ? 20 : angleEntryInput.valueAsNumber;
+  const angleExitInput = document.getElementById('inpAngleExit');
+  state.angleExit = angleExitInput.value === '' ? 20 : angleExitInput.valueAsNumber;
   state.pitDepthEntry = parseFloat(document.getElementById('inpPitDepthEntry').value) || 2.0;
   state.pitDepthExit = parseFloat(document.getElementById('inpPitDepthExit').value) || 2.0;
   state.terrain.sort((a,b) => a.x - b.x);
 
-  if (!state.isGNP && document.getElementById('chkAutoSnap').checked) {
-      let safeZ = snapToSafeDepth(userZ);
-      if (safeZ !== null && Math.abs(safeZ - userZ) > 0.01) {
-          state.depthHall = +(safeZ.toFixed(2));
-          document.getElementById('inpHall').value = state.depthHall.toFixed(2);
-      } else { state.depthHall = userZ; }
-  } else { state.depthHall = userZ; }
+  state.autoAngles = document.getElementById('chkAutoAngles').checked;
+  state.autoDepth = document.getElementById('chkAutoDepth').checked;
+  const maxHall = document.getElementById('inpMaxHall').valueAsNumber;
+  state.maxHall = Number.isFinite(maxHall) ? maxHall : null;
+  let anglesFit = true;
+  const angleStatus = document.getElementById('angleStatus');
+  angleStatus.textContent = '';
+  angleStatus.dataset.error = 'false';
+  const ground = getTerrainInterpolator(state);
+  if (state.autoAngles && !state.isGNP) {
+    const pair = findBoreAngles(state, ground, userZ);
+    if (pair) {
+      state.angleEntry = angleEntryInput.value = pair.entry;
+      state.angleExit = angleExitInput.value = pair.exit;
+      angleStatus.textContent = 'Углы для текущей геометрии: ' + pair.entry + '° / ' + pair.exit + '°.';
+    } else {
+      anglesFit = false;
+      angleStatus.textContent = 'С шагом 0,1° подходящих углов при заданном радиусе и отметках нет.';
+      angleStatus.dataset.error = 'true';
+    }
+  }
 
+  const depthStatus = document.getElementById('depthStatus');
+  document.getElementById('depthTools').hidden = !state.autoDepth;
+  depthStatus.textContent = '';
+  depthStatus.dataset.error = 'false';
+  const adjustment = state.autoDepthAdjustment;
+  if (state.isGNP || (adjustment && Math.abs(adjustment.to - userZ) >= 0.005)) {
+    delete state.autoDepthAdjustment;
+  }
+
+  state.depthHall = userZ;
+  const depthResult = state.autoDepth && !state.isGNP
+    ? resolveBoreDepth(state, ground, userZ, anglesFit) : null;
+  if (depthResult) {
+    state.depthHall = depthResult.z;
+    hallInput.value = depthResult.z.toFixed(2);
+    state.angleEntry = angleEntryInput.value = depthResult.entry;
+    state.angleExit = angleExitInput.value = depthResult.exit;
+    if (depthResult.z !== userZ) {
+      state.autoDepthAdjustment = {from:userZ, to:depthResult.z};
+    }
+    if (state.autoAngles) {
+      angleStatus.textContent = 'Углы для текущей геометрии: ' + state.angleEntry + '° / ' + state.angleExit + '°.';
+      angleStatus.dataset.error = 'false';
+    }
+  } else if (depthResult === null && !state.isGNP && document.getElementById('chkAutoSnap').checked &&
+             !state.autoDepthAdjustment && !getBore(state, ground, userZ).error) {
+    const safeZ = snapToSafeDepth(userZ);
+    if (safeZ !== null && Math.abs(safeZ - userZ) > 0.01) {
+      state.depthHall = Number(safeZ.toFixed(2));
+      hallInput.value = state.depthHall.toFixed(2);
+    }
+  }
+
+  if (depthResult === false) {
+    depthStatus.textContent = profileNetworkElevations(state, ground).length
+      ? 'Не удалось построить ГНБ под всеми сетями при заданных параметрах. Отметка прогона сохранена.'
+      : 'С заданными длиной, радиусом, отметками и ограничениями подходящего варианта нет.';
+    depthStatus.dataset.error = 'true';
+  } else if (state.autoDepthAdjustment) {
+    depthStatus.textContent = describeAutoDepth(state.autoDepthAdjustment, state.depthHall);
+    const bore = getBore(state, ground);
+    if (!bore.error) {
+      depthStatus.textContent += ` Прямой прогон ${(bore.xEnd - bore.xStart).toFixed(2).replace('.', ',')} м.`;
+    }
+  } else if (state.autoDepth && !state.isGNP) {
+    depthStatus.textContent = profileNetworkElevations(state, ground).length
+      ? 'По расчётной модели трасса проходит под сетями. Зазоры требуют проверки.'
+      : 'Для построения менять отметку прогона не требуется.';
+  }
   if (oldNumber !== state.hddNumber) { sortProfiles(); renderTabs(); }
   localStorage.setItem('gnbProfilesArray', JSON.stringify(profiles));
   localStorage.setItem('gnbActiveIndex', activeProfileIdx);
@@ -2208,7 +2401,7 @@ document.getElementById('viewportArea').addEventListener('wheel', function(e) { 
 function getProfileHtml(s, isMultiPrint) {
   const hatchId = Array.from(String(s.hddNumber), char => char.codePointAt(0).toString(16)).join("-")
     + (s.isGNP ? "-gnp" : "-gnb");
-  const L = s.length; const R = s.radius;
+  const L = s.length > 0 ? s.length : 1; const R = s.radius;
   let getZ = getTerrainInterpolator(s); 
   
   const structures = (s.structures || []).flatMap(object => {
@@ -2217,15 +2410,21 @@ function getProfileHtml(s, isMultiPrint) {
     const end = Math.min(L, object.end);
     return start < end ? [{...object, start, end}] : [];
   });
-  let aEnt = s.angleEntry !== undefined ? s.angleEntry : 24;
-  let aEx = s.angleExit !== undefined ? s.angleExit : 24;
+  const bore = getBore(s, getZ);
+  const entryAngle = s.angleEntry ?? 20;
+  const exitAngle = s.angleExit ?? 20;
+  const entryWarning = !s.isGNP && !bore.error && !entryAngleInRange(entryAngle);
+  const autoDepthAdjusted = !s.isGNP && !bore.error && s.autoDepthAdjustment;
+  const autoNetworks = !s.isGNP && (s.autoDepth ?? true) ? profileNetworkElevations(s, getZ) : [];
+  const networkConflict = autoNetworks.length > 0 && !boreUnderNetworks(bore, autoNetworks);
   
   let zEnt = getZ(0) - s.entryDepth; let zEx = getZ(L) - s.exitDepth;
   let allZ = []; 
   for(let x=0; x<=L; x+=1) {
       allZ.push(getZ(x));
-      if (!s.isGNP) allZ.push(getTruePipeDepth(x, s.depthHall, s.entryDepth, s.exitDepth, L, R, getZ, s.isGNP, aEnt, aEx));
+      if (!bore.error && !s.isGNP) allZ.push(bore.evalZ(x));
   }
+  if (!bore.error && !s.isGNP) allZ.push(bore.evalZ(bore.xStart), bore.evalZ(bore.xEnd), zEx);
   let pipeMinZ = s.isGNP ? Math.min(zEnt, zEx) : Math.min(...allZ);
   allZ.push(pipeMinZ - 2.5); 
   s.nets.forEach(n => allZ.push(getZ(n.dist) - n.depth));
@@ -2245,7 +2444,7 @@ function getProfileHtml(s, isMultiPrint) {
   const startY = 150; const toSvgY = (absElev) => startY + (maxZ - absElev) * scaleY;
   
   let gridBottomY = toSvgY(minZ);
-  if (!isMultiPrint) window.currentSvgTransform = {leftX, scaleX, startY, scaleY, maxZ, L, gridBottomY};
+  if (!isMultiPrint) window.currentSvgTransform = {leftX, scaleX, startY, scaleY, maxZ, L, gridBottomY, bore};
 
   let markup = ''; let gridLines = ''; let gridTextsX = ''; let xPts = [];
   let gridStep = L <= 30 ? 1 : L <= 80 ? 2 : L <= 150 ? 5 : L <= 300 ? 10 : 20;
@@ -2493,17 +2692,16 @@ function getProfileHtml(s, isMultiPrint) {
     <line x1="${toSvgX(L)}" y1="${endPitY}" x2="${toSvgX(L)}" y2="${endPitY+pitDepthExitPx}" stroke="#ff00ff" stroke-width="2.5" />
   `;
 
-  let pathD = `M ${toSvgX(0)} ${toSvgY(getZ(0) - s.entryDepth)}`;
-  for (let x = 0.5; x <= L; x += 0.5) {
-      let zPipe = getTruePipeDepth(x, s.depthHall, s.entryDepth, s.exitDepth, L, R, getZ, s.isGNP, aEnt, aEx);
-      pathD += ` L ${toSvgX(x)} ${toSvgY(zPipe)}`;
-  }
-  let yEx = getTruePipeDepth(L, s.depthHall, s.entryDepth, s.exitDepth, L, R, getZ, s.isGNP, aEnt, aEx);
-  pathD += ` L ${toSvgX(L)} ${toSvgY(yEx)}`;
-
-  markup += `
+  if (!bore.error) {
+    const point = x => `${toSvgX(x)} ${toSvgY(bore.evalZ(x))}`;
+    const arc = x => `A ${R * scaleX} ${R * scaleY} 0 0 0 ${point(x)}`;
+    const pathD = s.isGNP ? `M ${point(0)} L ${point(L)}`
+      : `M ${point(0)} L ${point(bore.entryStraight)} ${arc(bore.xStart)} L ${point(bore.xEnd)} ${arc(bore.xExitStraight)} L ${point(L)}`;
+    markup += `
     <path d="${pathD}" fill="none" stroke="#ff00ff" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="${pathD}" fill="none" stroke="#cc00cc" stroke-width="1.8" stroke-dasharray="8,4" stroke-linejoin="round" />
+    <path d="${pathD}" fill="none" stroke="#cc00cc" stroke-width="1.8" stroke-dasharray="8,4" stroke-linejoin="round" />`;
+  }
+  markup += `
     <circle cx="${toSvgX(0)}" cy="${toSvgY(zEnt)}" r="4.5" fill="#ff00ff" />
     <circle cx="${toSvgX(L)}" cy="${toSvgY(zEx)}" r="4.5" fill="#ff00ff" />
     <text x="${toSvgX(0) - 25}" y="${toSvgY(zEnt) + 4}" font-size="14" font-weight="bold" fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" text-anchor="end">Вход (Z: ${zEnt.toFixed(2)}м)</text>
@@ -2520,14 +2718,15 @@ function getProfileHtml(s, isMultiPrint) {
   drawNets.forEach((net, index) => {
     const nx = toSvgX(net.dist); const zGr = getZ(net.dist); const nz = zGr - net.depth; const ny = toSvgY(nz);
     const conf = NET_TYPES[net.type] || NET_TYPES.gas;
-    let pipeZAtDist = getTruePipeDepth(net.dist, s.depthHall, s.entryDepth, s.exitDepth, L, R, getZ, s.isGNP, aEnt, aEx);
-    const centerDist = Math.abs(pipeZAtDist - nz);
-    const deltaHVal = centerDist - 0.080; 
-    const deltaHStr = deltaHVal.toFixed(2).replace('.', ',');
-    const isUnderNorm = deltaHVal < 0.49; 
-    let staggerOffset = (index % 2) * 25; 
-    const textEndY = gridBottomY + 38 + staggerOffset; 
-    const paramStr = `${netDisplayName(net)}, Δh=${deltaHStr}м${isUnderNorm ? ' (! < 0,5м)' : ''}`;
+    const axisGap = bore.error ? null : nz - bore.evalZ(net.dist);
+    const pipeIsAbove = autoNetworks.length > 0 && axisGap !== null && axisGap < 0;
+    const deltaHVal = axisGap === null ? null : Math.abs(axisGap) - 0.080;
+    const isUnderNorm = axisGap !== null && (autoNetworks.length > 0
+      ? axisGap < autoNetAxisGap - 1e-9 : deltaHVal < 0.49);
+    const textEndY = gridBottomY + 38 + (index % 2) * 25;
+    const paramStr = deltaHVal === null ? netDisplayName(net)
+      : pipeIsAbove ? `${netDisplayName(net)}, труба выше сети`
+      : `${netDisplayName(net)}, Δh=${deltaHVal.toFixed(2).replace('.', ',')}м${isUnderNorm ? ' (! < 0,5м)' : ''}`;
     const textFill = isUnderNorm ? '#d32f2f' : conf.color;
     const textWeight = isUnderNorm ? 'bold' : 'normal';
     const availableTextLength = Math.floor(notesY - textEndY - 30);
@@ -2556,13 +2755,15 @@ function getProfileHtml(s, isMultiPrint) {
       <text x="10" y="${notesY+22}">1. Перед началом буровых работ выполнить контрольное</text>
       <text x="25" y="${notesY+44}">шурфование всех пересекаемых коммуникаций</text>
       <text x="25" y="${notesY+66}">в присутствии представителей служб.</text>
-      <text x="10" y="${notesY+88}">2. Приближение к коммуникациям - в допустимых пределах;</text>
+       ${bore.error ? '' : (autoDepthAdjusted || autoNetworks.length)
+        ? `<text x="10" y="${notesY+88}">2. Зазоры требуют проверки.</text>`
+        : `<text x="10" y="${notesY+88}">2. Приближение к коммуникациям - в допустимых пределах;</text>
       <text x="10" y="${notesY+110}">3. Приближение к поверхности - в допустимых пределах (>1,0м);</text>
-      <text x="10" y="${notesY+132}">4. Искривление штанг - в допустимых пределах (>45,0м).</text>
+      <text x="10" y="${notesY+132}">4. Искривление штанг - в допустимых пределах (>45,0м).</text>`}
     </g>`;
 
   let legendItems = [];
-  legendItems.push({ svg: `<path d="M 0 0 L 30 0" fill="none" stroke="#ff00ff" stroke-width="6" /><path d="M 0 0 L 30 0" fill="none" stroke="#cc00cc" stroke-width="1.5" stroke-dasharray="6,3" />`, text: `Проектируемая трасса ${s.isGNP ? 'ГНП' : 'ГНБ'}` });
+  if (!bore.error) legendItems.push({ svg: `<path d="M 0 0 L 30 0" fill="none" stroke="#ff00ff" stroke-width="6" /><path d="M 0 0 L 30 0" fill="none" stroke="#cc00cc" stroke-width="1.5" stroke-dasharray="6,3" />`, text: `Проектируемая трасса ${s.isGNP ? 'ГНП' : 'ГНБ'}` });
   legendItems.push({ svg: `<rect x="0" y="-8" width="30" height="16" fill="url(#pitHatch_${hatchId})" stroke="#ff00ff" stroke-width="1.5" />`, text: "Стартовый / приемный приямок" });
   if (s.asphalts.length > 0) legendItems.push({ svg: `<rect x="0" y="-8" width="30" height="16" fill="url(#asphaltHatch_${hatchId})" stroke="#111" stroke-width="1.5" />`, text: "Асфальтобетонное покрытие" });
   if (s.gravels.length > 0) legendItems.push({ svg: `<rect x="0" y="-8" width="30" height="16" fill="url(#gravelHatch_${hatchId})" stroke="#777" stroke-width="1.5" />`, text: "Щебеночное покрытие" });
@@ -2607,7 +2808,13 @@ function getProfileHtml(s, isMultiPrint) {
     <div class="sheet ${isMultiPrint ? 'print-page' : ''}">
       <div class="frame">
         <div class="title-block">ПРОДОЛЬНЫЙ ПРОФИЛЬ ЗАКРЫТОГО ПЕРЕХОДА МЕТОДОМ ${s.isGNP ? 'ГНП' : 'ГНБ'} №${s.hddNumber}
-          <div class="subtitle">Длина перехода L = ${L.toFixed(1)} м, количество пересечений - <strong>${s.nets.length + structures.length}</strong></div>
+          <div class="subtitle">Длина перехода L = ${s.length.toFixed(1)} м, количество пересечений - <strong>${s.nets.length + structures.length}</strong></div>
+          ${bore.error ? `<div class="subtitle" role="status" style="color:#a12936"><strong>Траектория не построена.</strong> ${bore.error}</div>`
+            : s.isGNP ? '' : `<div class="subtitle">Вход ${entryAngle}° · Выход ${exitAngle}° · Радиус ${R} м
+              ${entryWarning ? '<strong style="color:#86511a">· Угол входа вне диапазона 7–23° по СП 341, требуется проектное обоснование</strong>' : ''}</div>`}
+          ${networkConflict && !bore.error ? '<div class="subtitle" style="color:#a12936">Траектория не обеспечивает проход под всеми сетями с заданным расчётным зазором.</div>'
+            : autoDepthAdjusted || (autoNetworks.length && !bore.error)
+              ? '<div class="subtitle" style="color:#86511a">Зазоры требуют проверки.</div>' : ''}
         </div>
         <div class="svg-container">
           <svg viewBox="0 0 1560 1100">
@@ -2692,12 +2899,11 @@ sheetWrapper.addEventListener('pointermove', event => {
     return;
   }
   const ground = readGround(x);
-  const pipe = getTruePipeDepth(x, state.depthHall, state.entryDepth, state.exitDepth,
-    tr.L, state.radius, readGround, state.isGNP, state.angleEntry, state.angleExit);
+  const pipeText = tr.bore.error ? '' : ` · Труба ${stationFormat.format(tr.bore.evalZ(x))} м`;
   cursorLine.setAttribute('x1', point.x);
   cursorLine.setAttribute('x2', point.x);
   cursorLine.setAttribute('visibility', 'visible');
-  stationReadout.textContent = `ПК ${stationFormat.format(x)} м · Земля ${stationFormat.format(ground)} м · Труба ${stationFormat.format(pipe)} м`;
+  stationReadout.textContent = `ПК ${stationFormat.format(x)} м · Земля ${stationFormat.format(ground)} м${pipeText}`;
 });
 sheetWrapper.addEventListener('pointerleave', hideStation);
 sheetWrapper.addEventListener('click', event => {
@@ -2720,6 +2926,7 @@ function addDesignExample() {
       {type:'comm',name:'Кабель связи',dist:86,depth:0.7}
     ]
   });
+  sample.angleEntry = sample.angleExit = 16;
   sample.depthHall = Number(defaultHall(sample).toFixed(2));
   const parts = splitProfile(sample,[60,40]);
   profiles.push(sample,...parts);
@@ -2760,8 +2967,8 @@ window.onload = () => {
           if (p.pitDepthEntry === undefined) p.pitDepthEntry = p.pitDepth !== undefined ? p.pitDepth : 2.0;
           if (p.pitDepthExit === undefined) p.pitDepthExit = p.pitDepth !== undefined ? p.pitDepth : 2.0;
           if (p.radius === undefined) p.radius = 60; 
-          if (p.angleEntry === undefined) p.angleEntry = 24; 
-          if (p.angleExit === undefined) p.angleExit = 24; 
+          if (p.angleEntry === undefined) p.angleEntry = 20; 
+          if (p.angleExit === undefined) p.angleExit = 20; 
           if (!p.asphalts) p.asphalts = [];
           if (!p.gravels) p.gravels = []; 
           if (!p.trees) p.trees = []; 
